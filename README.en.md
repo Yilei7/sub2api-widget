@@ -8,6 +8,12 @@ Each widget instance is bound to one group and lists all eligible accounts in it
 
 > The app never talks to Sub2API directly and never needs an admin key. It calls a small read-only middle layer that you host yourself (see [`server/`](server/) and [`docs/API.md`](docs/API.md)), authenticated with a dedicated Widget Token.
 
+## Download
+
+Grab the latest APK from [GitHub Releases](https://github.com/Yilei7/sub2api-widget/releases/latest) — Android 8.0 (API 26) or newer.
+
+Current builds are signed with the repository's public debug keystore ([`ci/debug.keystore`](ci/debug.keystore)), so they install directly. If an older install used another key, uninstall it first. Then follow [`docs/DEPLOY.md`](docs/DEPLOY.md) to set up the server and enter the endpoint and token.
+
 ## Features
 
 - **Group-based**: pick a group when adding a widget, tap the widget title to change it later. Group, appearance and expansion state are stored per instance.
@@ -25,8 +31,14 @@ Each widget instance is bound to one group and lists all eligible accounts in it
 ├── app/                       Android client (Kotlin)
 │   └── src/main/java/top/chanceapi/widget/
 ├── server/                    Read-only Sub2API middle layer (Flask), serves /widget/api/*
+│   ├── Dockerfile
+│   └── nginx.conf.example     reverse-proxy snippet
 ├── docs/API.md                API contract between client and middle layer
+├── docs/DEPLOY.md             server + phone deployment guide (Chinese)
+├── docker-compose.yml         one-command middle layer
+├── ci/debug.keystore          public debug signing key (installable test builds only)
 ├── .github/workflows/         GitHub Actions: tests + debug APK, tagged release APK
+├── README.en.md               this file
 ├── build.gradle.kts
 ├── settings.gradle.kts
 └── gradlew / gradlew.bat
@@ -70,7 +82,7 @@ Without that file the release variant is simply unsigned and the debug build is 
 
 ### Release via GitHub Actions
 
-Pushing a tag such as `v2.11.0` runs `.github/workflows/release.yml`, builds a signed release APK and attaches it to a GitHub Release. Configure these repository secrets first:
+Pushing a tag such as `v2.11.0` runs `.github/workflows/release.yml`, builds a signed release APK and attaches it to a GitHub Release. Without `RELEASE_KEYSTORE_BASE64` the workflow falls back to the repository's debug keystore and publishes a debug APK instead, so tagging still produces a downloadable build. Configure these repository secrets first:
 
 | Secret | Description |
 | --- | --- |
@@ -105,6 +117,8 @@ Save, add the widget to your home screen and choose a group when prompted.
 - The quota adapters only read whitelisted snapshot fields from the database and **never** probe upstream providers because a widget refreshed. The legacy non-group endpoint keeps its historical refresh behavior; migrating to the group endpoint stops triggering it.
 
 Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md) instead of posting tokens or server details in a public issue.
+
+`ci/debug.keystore` is the public Android debug signing key (password `android`). It only exists to produce installable debug packages and protects no secrets; configure your own release keystore in GitHub Secrets before publishing a real release.
 
 ## Known limitations
 

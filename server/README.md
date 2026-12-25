@@ -14,6 +14,15 @@
 
 服务只读 Sub2API 的数据库和 `accounts.extra` 里已有的额度快照，不主动探测上游平台，也不写库；只有旧版无 `group_id` 接口保留了原有的主动刷新逻辑。
 
+完整的部署步骤（数据库只读账号、Docker Compose、Nginx、验收与回滚）见 [`../docs/DEPLOY.md`](../docs/DEPLOY.md)。快速启动：
+
+```bash
+cp server/.env.example server/.env   # 填写 DSN、Token 与分组白名单
+sudo docker compose up -d --build
+```
+
+再把 [`nginx.conf.example`](nginx.conf.example) 里的 location 加到现有 HTTPS 站点即可。
+
 ## 文件
 
 | 文件 | 说明 |

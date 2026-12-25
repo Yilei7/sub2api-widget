@@ -13,6 +13,7 @@ app/build
 keystore.properties
 *.jks
 *.keystore
+!ci/debug.keystore
 *.apk
 *.aab
 __pycache__/

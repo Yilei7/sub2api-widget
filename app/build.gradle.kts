@@ -25,6 +25,14 @@ android {
     }
 
     signingConfigs {
+        // 公开的 Android debug 签名密钥，仅用于生成可直接安装的 debug 分发包。
+        // 它不保护任何秘密；正式发布请使用 keystore.properties 配置的 release 密钥。
+        create("sharedDebug") {
+            storeFile = rootProject.file("ci/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         if (keystorePropsFile.exists()) {
             create("release") {
                 storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
@@ -36,6 +44,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("sharedDebug")
+        }
         release {
             isMinifyEnabled = false
             if (keystorePropsFile.exists()) {

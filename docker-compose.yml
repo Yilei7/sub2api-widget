@@ -1,0 +1,10 @@
+services:
+  widget-api:
+    build:
+      context: ./server
+    env_file:
+      - ./server/.env
+    ports:
+      # 只监听本机回环地址，由本机 Nginx 反向代理对外提供 HTTPS
+      - "127.0.0.1:8099:8099"
+    restart: unless-stopped

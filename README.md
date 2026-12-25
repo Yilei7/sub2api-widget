@@ -8,6 +8,12 @@
 
 > 客户端不直连 Sub2API，也不需要管理员 Key。它只调用一个部署在你服务器上的只读中间层（见 [`server/`](server/) 与 [`docs/API.md`](docs/API.md)），用单独的 Widget Token 鉴权。
 
+## 下载
+
+从 [GitHub Releases](https://github.com/Yilei7/sub2api-widget/releases/latest) 下载最新 APK，支持 Android 8.0（API 26）及以上。
+
+当前安装包使用仓库公开的 debug 签名密钥（[`ci/debug.keystore`](ci/debug.keystore)）签名，可以直接安装。如果旧版本用了别的签名，需要先卸载旧版再装。装好后按 [`docs/DEPLOY.md`](docs/DEPLOY.md) 部署服务端、填写接口地址与 Token。
+
 ## 功能
 
 - **按分组展示**：新增组件时选择一个分组；点组件标题可随时改组，分组、外观、展开状态按实例独立保存。
@@ -25,7 +31,12 @@
 ├── app/                       Android 客户端（Kotlin）
 │   └── src/main/java/top/chanceapi/widget/
 ├── server/                    Sub2API 只读中间层（Flask），提供 /widget/api/*
+│   ├── Dockerfile
+│   └── nginx.conf.example     反向代理片段
 ├── docs/API.md                客户端与中间层的接口契约
+├── docs/DEPLOY.md             服务端 + 手机端部署指南
+├── docker-compose.yml         一键启动中间层
+├── ci/debug.keystore          公开的 debug 签名密钥（仅供安装测试）
 ├── .github/workflows/         GitHub Actions：测试 + Debug APK，标签触发 Release APK
 ├── README.en.md               英文说明
 ├── build.gradle.kts
@@ -71,7 +82,7 @@ keyPassword=******
 
 ### 用 GitHub Actions 发布
 
-推送 `v` 开头的标签（如 `v2.11.0`）会触发 `.github/workflows/release.yml`，构建签名后的 release APK 并创建 GitHub Release。先在仓库 Secrets 里配置：
+推送 `v` 开头的标签（如 `v2.11.0`）会触发 `.github/workflows/release.yml`，构建签名后的 release APK 并创建 GitHub Release。如果没有配置 `RELEASE_KEYSTORE_BASE64`，会退回用仓库的 debug 密钥构建 debug APK 并发布，方便直接下载。先在仓库 Secrets 里配置：
 
 | Secret | 说明 |
 | --- | --- |
@@ -106,6 +117,8 @@ git push origin v2.11.0
 - 中间层的额度适配只读取数据库中的快照字段，**不会**因为组件刷新而去探测上游平台；旧版无分组接口的主动刷新逻辑保持原样，迁移到分组接口后不会再触发。
 
 发现问题请按 [SECURITY.md](SECURITY.md) 私密报告，不要在公开 Issue 里贴 Token 或服务器信息。
+
+仓库中的 `ci/debug.keystore` 是公开的 Android debug 签名密钥（口令 `android`），只用于生成可直接安装的 debug 分发包，不保护任何秘密；正式发布请在 Secrets 中配置自己的 release keystore。
 
 ## 已知限制
 
