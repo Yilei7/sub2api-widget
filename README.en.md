@@ -14,6 +14,12 @@ Grab the latest APK from [GitHub Releases](https://github.com/Yilei7/sub2api-wid
 
 Current builds are signed with the repository's public debug keystore ([`ci/debug.keystore`](ci/debug.keystore)), so they install directly. If an older install used another key, uninstall it first. Then follow [`docs/DEPLOY.md`](docs/DEPLOY.md) to set up the server and enter the endpoint and token.
 
+### Updates
+
+- **In-app update check**: the button at the bottom of the settings screen queries the public GitHub Releases API and opens the download page when a newer version exists. It only talks to `api.github.com`, reports no device or account data, and never goes through your self-hosted server.
+- **Obtainium**: add this repository to [Obtainium](https://obtainium.imranr.dev/) and it will periodically check GitHub Releases and prompt you to install new versions.
+- Android does not allow silent self-updates; the system installer always asks for confirmation.
+
 ## Features
 
 - **Group-based**: pick a group when adding a widget, tap the widget title to change it later. Group, appearance and expansion state are stored per instance.

@@ -18,10 +18,14 @@ object Prefs {
     private const val KEY_LAST_ERROR = "last_error"
     private const val KEY_REFRESH_CFG = "refresh_cfg"
     private const val KEY_STYLE = "widget_style"
+    private const val KEY_DENSITY = "widget_density"
 
     const val STYLE_SYSTEM = "system"
     const val STYLE_LIGHT = "light"
     const val STYLE_DARK = "dark"
+
+    const val DENSITY_STANDARD = "standard"
+    const val DENSITY_COMPACT = "compact"
 
     private fun sp(c: Context): SharedPreferences =
         c.getSharedPreferences(NAME, Context.MODE_PRIVATE)
@@ -30,6 +34,15 @@ object Prefs {
     fun getToken(c: Context): String = sp(c).getString(KEY_TOKEN, "") ?: ""
 
     fun getStyle(c: Context): String = sp(c).getString(KEY_STYLE, STYLE_SYSTEM) ?: STYLE_SYSTEM
+
+    fun getDensity(c: Context): String = normalizeDensity(sp(c).getString(KEY_DENSITY, DENSITY_STANDARD))
+
+    fun saveDensity(c: Context, density: String) {
+        sp(c).edit().putString(KEY_DENSITY, normalizeDensity(density)).apply()
+    }
+
+    fun normalizeDensity(density: String?): String =
+        if (density == DENSITY_COMPACT) DENSITY_COMPACT else DENSITY_STANDARD
 
     fun saveStyle(c: Context, style: String) {
         val normalized = style.takeIf { it == STYLE_SYSTEM || it == STYLE_LIGHT || it == STYLE_DARK } ?: STYLE_SYSTEM

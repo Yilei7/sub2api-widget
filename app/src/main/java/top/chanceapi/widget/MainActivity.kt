@@ -1,6 +1,7 @@
 package top.chanceapi.widget
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.widget.Button
@@ -35,6 +36,8 @@ class MainActivity : AppCompatActivity() {
             Prefs.STYLE_DARK -> 2
             else -> 0
         })
+        val spDensity = findViewById<Spinner>(R.id.sp_density)
+        spDensity.setSelection(if (Prefs.getDensity(this) == Prefs.DENSITY_COMPACT) 1 else 0)
 
         etUrl.setText(Prefs.getUrl(this))
         etToken.setText(Prefs.getToken(this))
@@ -74,11 +77,46 @@ class MainActivity : AppCompatActivity() {
                 2 -> Prefs.STYLE_DARK
                 else -> Prefs.STYLE_SYSTEM
             })
+            Prefs.saveDensity(this, if (spDensity.selectedItemPosition == 1) Prefs.DENSITY_COMPACT else Prefs.DENSITY_STANDARD)
             UsageWidgetProvider.renderAll(this)
             Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show()
             RefreshManager.refresh(this)
             sendBroadcast(Intent(this, UsageWidgetProvider::class.java).setAction(UsageWidgetProvider.ACTION_REFRESH_ALL))
         }
+
+        val btnUpdate = findViewById<Button>(R.id.btn_check_update)
+        val tvUpdate = findViewById<TextView>(R.id.tv_update_status)
+        val version = currentVersion()
+        tvUpdate.text = getString(R.string.update_current, version)
+        btnUpdate.setOnClickListener {
+            btnUpdate.isEnabled = false
+            tvUpdate.text = getString(R.string.update_checking)
+            Thread {
+                val latest = UpdateChecker.fetchLatest()
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    btnUpdate.isEnabled = true
+                    when {
+                        latest == null -> tvUpdate.text = getString(R.string.update_failed)
+                        UpdateChecker.isNewer(latest.version, version) -> {
+                            tvUpdate.text = getString(R.string.update_found, latest.version)
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latest.apkUrl ?: latest.url)))
+                            } catch (_: Exception) {
+                                tvUpdate.text = getString(R.string.update_open_failed, latest.url)
+                            }
+                        }
+                        else -> tvUpdate.text = getString(R.string.update_latest, version)
+                    }
+                }
+            }.start()
+        }
+    }
+
+    private fun currentVersion(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+    } catch (_: Exception) {
+        ""
     }
 
     override fun onResume() {

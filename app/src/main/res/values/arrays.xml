@@ -5,4 +5,8 @@
         <item>浅色</item>
         <item>深色</item>
     </string-array>
+    <string-array name="widget_densities">
+        <item>标准</item>
+        <item>紧凑</item>
+    </string-array>
 </resources>

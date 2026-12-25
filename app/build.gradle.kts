@@ -20,8 +20,8 @@ android {
         applicationId = "top.chanceapi.widget"
         minSdk = 26
         targetSdk = 34
-        versionCode = 24
-        versionName = "2.13"
+        versionCode = 28
+        versionName = "2.17"
     }
 
     signingConfigs {

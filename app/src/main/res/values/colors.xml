@@ -19,7 +19,7 @@
     <color name="widget_card_divider">#14000000</color>
     <color name="widget_text_primary">#17181C</color>
     <color name="widget_text_secondary">#8C000000</color>
-    <color name="widget_text_tertiary">#61000000</color>
+    <color name="widget_text_tertiary">#76000000</color>
     <color name="widget_progress_track">#1A000000</color>
     <color name="widget_refresh_bg">#12000000</color>
     <color name="widget_refresh_bg_pressed">#26000000</color>

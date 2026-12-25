@@ -164,6 +164,34 @@
             android:paddingEnd="14dp"
             android:entries="@array/widget_styles" />
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="18dp"
+            android:text="显示密度"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="14sp" />
+
+        <Spinner
+            android:id="@+id/sp_density"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/settings_spinner_bg"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:entries="@array/widget_densities" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="4dp"
+            android:text="紧凑会缩小卡片间距和字号，同一屏显示更多账号"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="12sp" />
+
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -204,6 +232,25 @@
             android:layout_marginStart="4dp"
             android:layout_marginTop="18dp"
             android:text="配置完成后，回到桌面长按空白处 → 小组件 → 添加「限额小组件」。每个组件都可以单独选择分组；点组件标题可以重新配置。"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_check_update"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="22dp"
+            android:text="@string/check_update"
+            app:cornerRadius="14dp" />
+
+        <TextView
+            android:id="@+id/tv_update_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="8dp"
+            android:text="@string/check_update"
             android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="12sp" />
     </LinearLayout>

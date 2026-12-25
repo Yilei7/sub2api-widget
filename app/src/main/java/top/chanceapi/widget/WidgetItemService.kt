@@ -2,6 +2,7 @@ package top.chanceapi.widget
 
 import android.content.Context
 import android.content.Intent
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
@@ -11,13 +12,15 @@ class WidgetItemService : RemoteViewsService() {
         val accounts = intent.getStringExtra(EXTRA_ACCOUNTS)?.let(Api::accountsFromJson).orEmpty()
         val expandedKeys = intent.getStringArrayListExtra(EXTRA_EXPANDED).orEmpty().toSet()
         val style = intent.getStringExtra(EXTRA_STYLE) ?: Prefs.STYLE_SYSTEM
-        return ItemFactory(applicationContext, accounts, expandedKeys, style)
+        val compact = intent.getBooleanExtra(EXTRA_COMPACT, false)
+        return ItemFactory(applicationContext, accounts, expandedKeys, style, compact)
     }
 
     companion object {
         const val EXTRA_ACCOUNTS = "accounts_snapshot"
         const val EXTRA_EXPANDED = "expanded_snapshot"
         const val EXTRA_STYLE = "widget_style"
+        const val EXTRA_COMPACT = "widget_compact"
     }
 }
 
@@ -25,14 +28,15 @@ private class ItemFactory(
     private val context: Context,
     private val items: List<Account>,
     private val expandedKeys: Set<String>,
-    private val style: String
+    private val style: String,
+    private val compact: Boolean
 ) : RemoteViewsService.RemoteViewsFactory {
     override fun onCreate() {}
     override fun onDataSetChanged() {}
     override fun onDestroy() {}
     override fun getCount(): Int = items.size
     override fun getViewAt(position: Int): RemoteViews? = items.getOrNull(position)?.let {
-        WidgetRow.render(context, it, it.key in expandedKeys, style, dense = items.size > 8)
+        WidgetRow.render(context, it, it.key in expandedKeys, style, dense = items.size > 8, compact = compact)
     }
     override fun getLoadingView(): RemoteViews? = null
     override fun getViewTypeCount(): Int = 1
@@ -41,7 +45,14 @@ private class ItemFactory(
 }
 
 internal object WidgetRow {
-    fun render(context: Context, a: Account, expanded: Boolean, style: String = Prefs.STYLE_SYSTEM, dense: Boolean = false): RemoteViews {
+    fun render(
+        context: Context,
+        a: Account,
+        expanded: Boolean,
+        style: String = Prefs.STYLE_SYSTEM,
+        dense: Boolean = false,
+        compact: Boolean = false
+    ): RemoteViews {
         val itemLayout = when (style) {
             Prefs.STYLE_DARK -> R.layout.widget_item_dark
             Prefs.STYLE_LIGHT -> R.layout.widget_item_light
@@ -71,7 +82,7 @@ internal object WidgetRow {
         val stale = h5?.stale == true || d7?.stale == true || a.quota?.stale == true
         val empty = h5 == null && d7 == null && quotaWindows.isEmpty()
         val note = when {
-            stale -> "待更新 · 快照 ${compactDate(a.quotaSnapshotAt ?: a.quota?.observedAt)}"
+            stale -> "额度采样时间：${compactDate(a.quotaSnapshotAt ?: a.quota?.observedAt)} · 等待更新"
             !grok && a.quota?.available == false && a.quota?.unavailableReason == "unsupported_account_type" -> "无内置窗口额度"
             !grok && a.quota?.balances?.isNotEmpty() == true -> "余额 ${formatBalances(a.quota.balances)}"
             !grok && quotaWindows.any { it.key == "7d_oi" } -> "OI 7d ${quotaPercent(quotaWindows.first { it.key == "7d_oi" })}"
@@ -113,7 +124,21 @@ internal object WidgetRow {
         }
         v.setOnClickFillInIntent(R.id.item_root, clickIntent)
 
+        if (compact) applyCompact(context, v)
+
         return v
+    }
+
+    /** 紧凑密度：收紧卡片内边距并略微缩小字号，只使用 RemoteViews 官方支持的接口。 */
+    private fun applyCompact(context: Context, v: RemoteViews) {
+        fun px(dp: Int): Int = (dp * context.resources.displayMetrics.density).toInt()
+        v.setViewPadding(R.id.item_root, px(9), px(7), px(9), px(7))
+        v.setTextViewTextSize(R.id.it_name, TypedValue.COMPLEX_UNIT_SP, 12f)
+        v.setTextViewTextSize(R.id.it_hint, TypedValue.COMPLEX_UNIT_SP, 9f)
+        v.setTextViewTextSize(R.id.it_h5_label, TypedValue.COMPLEX_UNIT_SP, 9.5f)
+        v.setTextViewTextSize(R.id.it_d7_label, TypedValue.COMPLEX_UNIT_SP, 9.5f)
+        v.setTextViewTextSize(R.id.it_h5_pct, TypedValue.COMPLEX_UNIT_SP, 11f)
+        v.setTextViewTextSize(R.id.it_d7_pct, TypedValue.COMPLEX_UNIT_SP, 11f)
     }
 
     /**
@@ -198,7 +223,7 @@ internal object WidgetRow {
 
     private fun resetText(label: String, w: Window?): String {
         val value = if (w?.stale == true) "已过重置时间，等待新快照" else w?.resetIn?.ifBlank { "—" } ?: "—"
-        return "$label 重置：$value"
+        return "预计${label}重置：$value"
     }
 
     private fun bind(
@@ -215,7 +240,9 @@ internal object WidgetRow {
             v.setViewVisibility(orangeId, View.GONE)
             v.setViewVisibility(redId, View.GONE)
             v.setProgressBar(greenId, 100, 0, false)
-            v.setTextViewText(pctId, if (w?.stale == true) "待更新" else "—")
+            // 过期/缺失在收起态只用短横线占位，具体原因放在展开详情里说明；
+            // 避免粗体占位词在桌面上显得突兀。
+            v.setTextViewText(pctId, "—")
             return
         }
         val pct = rawPercent.coerceIn(0.0, 100.0)

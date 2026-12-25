@@ -219,7 +219,9 @@ class UsageWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.tv_empty, emptyText)
             views.setEmptyView(R.id.lv_accounts, R.id.tv_empty)
 
-            bindAccounts(context, widgetId, views, accounts, expansion.expandedKeys, data.style)
+            val compact = Prefs.getDensity(context) == Prefs.DENSITY_COMPACT
+            if (compact) applyCompact(context, views)
+            bindAccounts(context, widgetId, views, accounts, expansion.expandedKeys, data.style, compact)
 
             val refreshPi = action(context, widgetId, ACTION_REFRESH)
             views.setOnClickPendingIntent(R.id.btn_refresh, refreshPi)
@@ -230,16 +232,25 @@ class UsageWidgetProvider : AppWidgetProvider() {
             return views
         }
 
+        /** 紧凑密度：收紧组件外层留白，卡片内部间距由 WidgetRow 单独处理。 */
+        private fun applyCompact(context: Context, views: RemoteViews) {
+            fun px(dp: Int): Int = (dp * context.resources.displayMetrics.density).toInt()
+            views.setViewPadding(R.id.root, px(10), px(8), px(10), px(8))
+            views.setViewPadding(R.id.lv_accounts, 0, px(4), 0, px(2))
+            views.setViewPadding(R.id.btn_expand_all, px(9), px(3), px(9), px(3))
+        }
+
         private fun bindAccounts(
             context: Context, widgetId: Int, views: RemoteViews,
-            accounts: List<Account>, expandedKeys: Set<String>, style: String
+            accounts: List<Account>, expandedKeys: Set<String>, style: String,
+            compact: Boolean = false
         ) {
             val json = Api.accountsToJson(accounts)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && accounts.size <= 40 && json.length <= 24_000) {
                 // 小列表直接随按钮一起发送，不再依赖桌面异步请求卡片或刷新缓存。
                 val items = RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1)
                 accounts.forEachIndexed { index, account ->
-                    items.addItem(index.toLong(), WidgetRow.render(context, account, account.key in expandedKeys, style, dense = accounts.size > 8))
+                    items.addItem(index.toLong(), WidgetRow.render(context, account, account.key in expandedKeys, style, dense = accounts.size > 8, compact = compact))
                 }
                 views.setRemoteAdapter(R.id.lv_accounts, items.build())
                 return
@@ -254,6 +265,8 @@ class UsageWidgetProvider : AppWidgetProvider() {
                 update(JSONArray(keys).toString().toByteArray(Charsets.UTF_8))
                 update(0.toByte())
                 update(style.toByteArray(Charsets.UTF_8))
+                update(0.toByte())
+                update((if (compact) Prefs.DENSITY_COMPACT else Prefs.DENSITY_STANDARD).toByteArray(Charsets.UTF_8))
             }.digest().joinToString("") { "%02x".format(it) }
             val serviceIntent = Intent(context, WidgetItemService::class.java).apply {
                 data = Uri.parse("widget-accounts://${context.packageName}/$widgetId/$digest")
@@ -261,6 +274,7 @@ class UsageWidgetProvider : AppWidgetProvider() {
                 putExtra(WidgetItemService.EXTRA_ACCOUNTS, json)
                 putStringArrayListExtra(WidgetItemService.EXTRA_EXPANDED, ArrayList(keys))
                 putExtra(WidgetItemService.EXTRA_STYLE, style)
+                putExtra(WidgetItemService.EXTRA_COMPACT, compact)
             }
             views.setRemoteAdapter(R.id.lv_accounts, serviceIntent)
         }
