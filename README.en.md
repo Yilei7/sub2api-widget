@@ -2,11 +2,31 @@
 
 # Sub2API Quota Widget
 
+[![Build APK](https://github.com/Yilei7/sub2api-widget/actions/workflows/build.yml/badge.svg)](https://github.com/Yilei7/sub2api-widget/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/Yilei7/sub2api-widget?display_name=tag&sort=semver)](https://github.com/Yilei7/sub2api-widget/releases/latest)
+[![License](https://img.shields.io/github/license/Yilei7/sub2api-widget)](LICENSE)
+![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-1.9-7F52FF?logo=kotlin&logoColor=white)
+
 A native Android home-screen widget that shows the **remaining quota of every account in a [Sub2API](https://github.com/Wei-Shaw/sub2api) relay group**.
 
 Each widget instance is bound to one group and lists all eligible accounts in it, with their 5-hour / 7-day (or actual platform window) usage and reset time. It supports scrolling, multiple instances, light / dark / system themes, manual refresh and ~30-minute background refresh.
 
 > The app never talks to Sub2API directly and never needs an admin key. It calls a small read-only middle layer that you host yourself (see [`server/`](server/) and [`docs/API.md`](docs/API.md)), authenticated with a dedicated Widget Token.
+
+> **Three steps**: ① stand up the read-only middle layer as described in [`docs/DEPLOY.md`](docs/DEPLOY.md) (or hand this repository to an AI agent and let it follow `AGENTS.md`); ② install the APK from [Releases](https://github.com/Yilei7/sub2api-widget/releases/latest) and enter the endpoint and Widget Token; ③ add the 「限额小组件」 widget to your home screen and pick a group.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/screenshots/widget-home.png" width="270" alt="Two widget instances on the home screen, one for the GPT group and one for Grok"><br><sub>One instance per group: GPT · 3, Grok · 2</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/widget-expanded.png" width="270" alt="An expanded account row showing 5-hour and 7-day usage plus the estimated reset countdown"><br><sub>Tap 「详情」 to expand: account name, reset countdown</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/app-settings.png" width="270" alt="App settings screen with endpoint and Widget Token fields and a save button"><br><sub>Settings: endpoint and Widget Token</sub></td>
+  </tr>
+</table>
+
+> Taken on a real Xiaomi phone. Only the connection part of the settings screen is kept, so the images contain no full email address, domain or token.
 
 ## Download
 
@@ -28,6 +48,7 @@ Current builds are signed with the repository's public debug keystore ([`ci/debu
 - **No invented numbers**: missing values show `—`, stale snapshots are marked as stale, a real `0%` stays `0%`. Labels follow the actual `window_minutes` returned by the API instead of assuming 5 hours / 7 days.
 - **Refresh**: the top-right button refreshes only the group of that instance; concurrent requests for the same connection and group are coalesced; a failed refresh keeps the last successful snapshot.
 - **Appearance**: light, dark and follow-system color sets; progress bars change color at 70% / 90%.
+- **Display density**: standard / compact; compact tightens padding and font size so more accounts fit on one screen.
 - **Privacy**: the token lives only in the app's private SharedPreferences, `allowBackup=false`, and cleartext HTTP is blocked.
 
 ## Repository layout
@@ -40,8 +61,9 @@ Current builds are signed with the repository's public debug keystore ([`ci/debu
 │   ├── Dockerfile
 │   └── nginx.conf.example     reverse-proxy snippet
 ├── docs/API.md                API contract between client and middle layer
-├── AGENTS.md                  entry point for AI-agent deployment
 ├── docs/DEPLOY.md             server + phone deployment guide (Chinese)
+├── docs/screenshots/          real-device screenshots used by the READMEs
+├── AGENTS.md                  entry point for AI-agent deployment
 ├── docker-compose.yml         one-command middle layer
 ├── ci/debug.keystore          public debug signing key (installable test builds only)
 ├── .github/workflows/         GitHub Actions: tests + debug APK, tagged release APK
@@ -118,6 +140,26 @@ Save, add the widget to your home screen and choose a group when prompted.
 
 > The server is self-hosted; this project does not provide a public instance.
 
+## FAQ
+
+**Do I have to host the server myself?**
+Yes. The project ships no public instance, because the middle layer needs to read your own Sub2API database. `server/` is a small read-only Flask service; [`docs/DEPLOY.md`](docs/DEPLOY.md) starts it with Docker Compose and needs one read-only database role plus a few environment variables.
+
+**Why not let the app talk to Sub2API with an admin key?**
+That would put admin credentials on a phone. The middle layer only exposes a read-only Widget Token, only returns quota snapshots for allowed groups, drops fields such as `extra`, and never probes upstream providers because a widget refreshed.
+
+**Where does my data go?**
+Only to the endpoint you enter yourself. The optional update check also calls the public `api.github.com` Releases API. There is no analytics, crash reporting or ad SDK.
+
+**How often does it refresh?**
+The refresh button updates that widget instance immediately. Automatic refresh runs roughly every 30 minutes on the system AppWidget schedule and can be delayed by battery optimizations.
+
+**Why does an account show `—` or "unknown period"?**
+The server has no persisted quota snapshot for that account (Gemini, API keys, Bedrock, ...), or nothing new has been reported yet. The widget shows the gap instead of guessing a number.
+
+**Is there an iOS version?**
+Only the WidgetKit prototype under `ios/`; it has not been built in Xcode or verified on a device. See [`ios/README.md`](ios/README.md).
+
 ## Security and privacy
 
 - The client only accepts HTTPS and does not follow redirects.
@@ -131,7 +173,7 @@ Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.m
 
 ## Known limitations
 
-- Android home-screen widget only; iOS is not supported.
+- Android only. iOS is just a WidgetKit prototype under [`ios/`](ios/README.md), not yet built in Xcode or verified on a device.
 - Background refresh relies on the system AppWidget schedule (roughly every 30 minutes) and may be delayed by battery optimizations.
 - Account types without persisted quota snapshots (Gemini, Antigravity, API keys, Bedrock, ...) show no window quota yet — "no built-in window quota" or "no usage data" — and never a fake percentage. This is planned for a later stage.
 - Grok period quota and Claude multi-window display require the newer `quota` field from the server; older servers still work for basic OpenAI and Grok data through `h5` / `d7`.
