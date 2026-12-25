@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">限额小组件</string>
+    <string name="widget_label">限额小组件</string>
+    <string name="hint_url">接口地址，如 https://your-domain.example/widget/api/accounts</string>
+    <string name="hint_token">Token</string>
+    <string name="save">保存并刷新</string>
+    <string name="saved">已保存</string>
+
+    <string name="widget_title">限额 · %1$d 个账号</string>
+    <string name="widget_refresh">↻ 刷新</string>
+    <string name="widget_refreshing">刷新中…</string>
+    <string name="widget_expand_all">展开全部</string>
+    <string name="widget_collapse_all">收起全部</string>
+    <string name="widget_no_accounts">无可展开账号</string>
+    <string name="status_refreshing">刷新中…</string>
+    <string name="status_failed">更新失败</string>
+    <string name="status_failed_last">更新失败 · 上次 %1$s</string>
+    <string name="status_updated">更新于 %1$s</string>
+    <string name="status_never_updated">未更新</string>
+
+    <string name="msg_unconfigured">请先打开「限额小组件」配置接口地址和 Token</string>
+    <string name="msg_loading">加载中…</string>
+    <string name="msg_auth">鉴权失败，请检查 Token</string>
+    <string name="msg_network">网络异常，请检查网络连接后点「刷新」重试</string>
+    <string name="msg_server">服务异常（HTTP %1$d）</string>
+    <string name="msg_parse">数据格式异常</string>
+    <string name="msg_timeout">刷新超时，请重试</string>
+    <string name="msg_invalid_url">接口地址需为 https:// 开头</string>
+    <string name="msg_empty">暂无账号数据</string>
+
+    <string name="preview_title">最近一次成功数据（账号全名 / 显示名）</string>
+    <string name="preview_empty">暂无成功数据，请检查接口地址和 Token 后重新保存</string>
+    <string name="preview_refreshing">刷新中…</string>
+    <string name="preview_stale">最近一次刷新失败：%1$s</string>
+
+    <string name="show_token">显示</string>
+    <string name="hide_token">隐藏</string>
+    <string name="err_url_empty">请填写接口地址</string>
+    <string name="err_url_https">接口地址需以 https:// 开头</string>
+    <string name="err_token_empty">请填写 Token</string>
+    <string name="status_line_idle">尚未刷新</string>
+    <string name="status_line_ok">已更新 %1$s · %2$d 个账号</string>
+    <string name="status_line_failed">刷新失败：%1$s</string>
+</resources>

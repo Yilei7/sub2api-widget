@@ -1,0 +1,114 @@
+# Sub2API 限额小组件
+
+一个 Android 原生桌面小组件，用来在手机桌面上查看 [Sub2API](https://github.com/Wei-Shaw/sub2api) 中转站里**各分组账号的额度余量**。
+
+一个组件实例绑定一个分组，展示组内全部合格账号的 5 小时 / 7 天（或平台实际周期）用量与重置时间；支持多账号滚动、浅色 / 深色 / 跟随系统，以及手动和约 30 分钟一次的自动刷新。
+
+> 客户端不直连 Sub2API，也不需要管理员 Key。它只调用一个部署在你服务器上的只读中间层（见 [`server/`](server/) 与 [`docs/API.md`](docs/API.md)），用单独的 Widget Token 鉴权。
+
+## 功能
+
+- **按分组展示**：新增组件时选择一个分组；点组件标题可随时改组，分组、外观、展开状态按实例独立保存。
+- **多账号**：显示接口返回的全部合格账号；超过 8 个自动两列；不因缺少额度数据而隐藏账号。
+- **多平台额度**：OpenAI / Codex 的 5h、7d；Grok 的周期额度与请求 / Token 用量；Claude 的 5h、7d 与 7d OI；Kimi、智谱、DeepSeek 的 Coding Plan 窗口与余额。
+- **不伪装数据**：缺失值显示 `—`，过期快照标记待更新，真实的 `0%` 仍显示 `0%`；标签按接口返回的实际 `window_minutes` 显示，不写死 5 小时 / 7 天。
+- **刷新**：右上角刷新只更新当前实例所在的分组；同连接同分组的并发请求合并；刷新失败保留上次成功快照。
+- **外观**：浅色、深色、跟随系统三套配色；进度条按 70% / 90% 阈值变色。
+- **隐私**：Token 只保存在本机 SharedPreferences，`allowBackup=false`，全局禁止明文 HTTP。
+
+## 目录结构
+
+```text
+.
+├── app/                       Android 客户端（Kotlin）
+│   └── src/main/java/top/chanceapi/widget/
+├── server/                    Sub2API 只读中间层（Flask），提供 /widget/api/*
+├── docs/API.md                客户端与中间层的接口契约
+├── .github/workflows/         GitHub Actions：测试 + 构建 Debug APK
+├── build.gradle.kts
+├── settings.gradle.kts
+└── gradlew / gradlew.bat
+```
+
+## 环境要求
+
+| 组件 | 版本 |
+| --- | --- |
+| JDK | 17 |
+| Android SDK | Platform 34，Build-Tools 34.0.0 |
+| Gradle | 8.7（随 Wrapper 提供） |
+| Android 系统 | 8.0（API 26）及以上 |
+
+## 构建客户端
+
+```bash
+./gradlew testDebugUnitTest assembleDebug
+```
+
+产物：`app/build/outputs/apk/debug/app-debug.apk`。
+
+使用 Android Studio 时直接打开仓库根目录即可。`local.properties` 中的 SDK 路径不要提交。
+
+### 签名发布包
+
+仓库不包含任何签名文件。要构建 release 包，在仓库根目录新建 `keystore.properties`（已在 `.gitignore` 中）：
+
+```properties
+storeFile=/absolute/path/to/your-release.jks
+storePassword=******
+keyAlias=your-alias
+keyPassword=******
+```
+
+```bash
+./gradlew assembleRelease
+```
+
+没有该文件时 release 变体不会签名，不影响 debug 构建。若要长期分发，建议把 keystore 放到 GitHub Actions Secrets，由 CI 出包。
+
+## 配置服务端
+
+客户端需要一个提供 `/widget/api/groups` 与 `/widget/api/accounts` 的 HTTPS 中间层，它只读 Sub2API 的数据库，按分组返回账号额度。接口字段见 [`docs/API.md`](docs/API.md)，部署步骤与依赖见 [`server/README.md`](server/README.md)。
+
+部署完成后，在 App 里填写：
+
+- **接口地址**：`https://your-domain.example/widget/api/accounts`
+- **Widget Token**：服务端配置的只读 Token
+
+保存后把小组件拖到桌面，并在新增时选择要展示的分组。
+
+> 服务端属于自建组件，需要你自己部署并配置。项目不提供公共实例。
+
+## 安全与隐私
+
+- 客户端只认 HTTPS，不跟随 HTTP 重定向。
+- Token 保存在本机应用私有存储，不参与系统备份。
+- 服务端应使用独立的只读 Widget Token，并限制允许查询的分组，不要把管理员 Key 打进客户端。
+- 中间层的额度适配只读取数据库中的快照字段，**不会**因为组件刷新而去探测上游平台；旧版无分组接口的主动刷新逻辑保持原样，迁移到分组接口后不会再触发。
+
+## 已知限制
+
+- 只支持 Android 桌面小组件；iOS 不支持。
+- 自动刷新依赖系统 AppWidget 调度（约 30 分钟一次），系统省电策略可能延迟，不保证准点。
+- Gemini / Antigravity / API Key / Bedrock 等没有持久化额度快照的账号类型暂不提供窗口额度，会显示「无内置窗口额度」或「暂无用量数据」，不会伪造百分比；这是后续阶段的工作。
+- Grok 周期额度与 Claude 多窗口依赖服务端返回新版 `quota` 字段；旧版本服务端仍可通过 `h5` / `d7` 兼容显示 OpenAI 与 Grok 的基础数据。
+- 项目的界面效果和刷新行为在小米手机上做过人工回归，但自动化测试只覆盖解析与状态逻辑，不包含真机 UI 测试。
+
+## 贡献
+
+欢迎提 Issue 和 PR。提交前请至少运行：
+
+```bash
+./gradlew testDebugUnitTest assembleDebug
+```
+
+新增或修改平台字段时，请同步更新 `docs/API.md` 与 `app/src/test` 下的脱敏样例测试，不要提交真实账号、Token、域名或服务器路径。
+
+## 许可证
+
+[MIT](LICENSE)
+
+## 致谢
+
+- [Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api)：上游中转站项目
+- 所有在 GitHub 上公开做 AI 额度小组件的项目，它们让这个小工具少走了很多弯路

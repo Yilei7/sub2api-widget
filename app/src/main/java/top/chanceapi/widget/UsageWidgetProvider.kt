@@ -1,0 +1,259 @@
+package top.chanceapi.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import java.security.MessageDigest
+import org.json.JSONArray
+import android.view.View
+import android.widget.RemoteViews
+
+class UsageWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
+        val app = context.applicationContext
+        appWidgetIds.forEach { render(app, it) }
+        requestRefresh(app, appWidgetIds)
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        appWidgetIds.forEach { WidgetGroups.remove(context, it) }
+    }
+
+    override fun onRestored(context: Context, oldWidgetIds: IntArray, newWidgetIds: IntArray) {
+        WidgetGroups.restore(context, oldWidgetIds, newWidgetIds)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        when (intent.action) {
+            ACTION_REFRESH -> {
+                if (WidgetGroups.owns(app, id)) requestRefresh(app, intArrayOf(id))
+                // Android can retain legacy click intents without an ID across app upgrades.
+                else if (id == AppWidgetManager.INVALID_APPWIDGET_ID) requestRefresh(app,
+                    WidgetGroups.ids(app).filter { WidgetGroups.binding(app, it) == null }.toIntArray())
+            }
+            ACTION_ITEM_CLICK -> {
+                if (!WidgetGroups.owns(app, id)) return
+                val key = intent.getStringExtra(EXTRA_ACCOUNT_KEY)
+                if (intent.getBooleanExtra(EXTRA_TOGGLE_DETAILS, false) && !key.isNullOrBlank()) {
+                    updateExpansion(app, id) { it.toggle(key) }
+                }
+            }
+            ACTION_EXPAND_ALL, ACTION_COLLAPSE_ALL, ACTION_TOGGLE_ALL -> {
+                if (!WidgetGroups.owns(app, id)) return
+                updateExpansion(app, id) { state ->
+                    state.apply(when (intent.action) {
+                        ACTION_EXPAND_ALL -> ExpansionState.Action.EXPAND
+                        ACTION_COLLAPSE_ALL -> ExpansionState.Action.COLLAPSE
+                        else -> state.action
+                    })
+                }
+            }
+            ACTION_REFRESH_ALL -> requestRefresh(app, WidgetGroups.ids(app))
+            ACTION_RERENDER -> {
+                RefreshManager.expireIfStale(app)
+                renderAll(app)
+            }
+            else -> super.onReceive(context, intent)
+        }
+    }
+
+    private fun requestRefresh(app: Context, ids: IntArray) {
+        if (ids.isEmpty()) return
+        val bindings = ids.map { WidgetGroups.binding(app, it) }
+        val groups = bindings.mapNotNull { it?.id }.distinct()
+        val legacy = bindings.any { it == null }
+        val pending = goAsync()
+        val remaining = java.util.concurrent.atomic.AtomicInteger(groups.size + if (legacy) 1 else 0)
+        fun work(action: () -> Unit) {
+            Thread {
+                try { action() } finally { if (remaining.decrementAndGet() == 0) pending.finish() }
+            }.start()
+        }
+        groups.forEach { groupId -> work { WidgetGroups.fetch(app, groupId) } }
+        if (legacy) work {
+            RefreshManager.forceRefresh(app)
+            val deadline = android.os.SystemClock.elapsedRealtime() + RefreshManager.REFRESH_TIMEOUT_MS
+            while (RefreshManager.isRefreshing(app) && android.os.SystemClock.elapsedRealtime() < deadline) {
+                Thread.sleep(150L)
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_REFRESH = "top.chanceapi.widget.ACTION_REFRESH"
+        const val ACTION_ITEM_CLICK = "top.chanceapi.widget.ACTION_ITEM_CLICK"
+        const val ACTION_TOGGLE_ALL = "top.chanceapi.widget.ACTION_TOGGLE_ALL"
+        private const val ACTION_EXPAND_ALL = "top.chanceapi.widget.ACTION_EXPAND_ALL"
+        private const val ACTION_COLLAPSE_ALL = "top.chanceapi.widget.ACTION_COLLAPSE_ALL"
+        const val ACTION_REFRESH_ALL = "top.chanceapi.widget.ACTION_REFRESH_ALL"
+        const val ACTION_RERENDER = "top.chanceapi.widget.ACTION_RERENDER"
+        const val EXTRA_ACCOUNT_KEY = "account_key"
+        const val EXTRA_TOGGLE_DETAILS = "toggle_details"
+
+        private data class WidgetData(
+            val configured: Boolean,
+            val snapshot: Snapshot?,
+            val accounts: List<Account>,
+            val hasSnapshotError: Boolean,
+            val latestError: String?,
+            val savedKeys: Set<String>,
+            val style: String,
+            val groupName: String?
+        ) {
+            fun expansion() = ExpansionState(accounts.map(Account::key), savedKeys)
+        }
+
+        private fun loadData(context: Context, widgetId: Int): WidgetData {
+            val configured = Prefs.getUrl(context).isNotBlank() && Prefs.getToken(context).isNotBlank()
+            val binding = WidgetGroups.binding(context, widgetId)
+            val group = binding?.let { WidgetGroups.display(context, it) }
+            val snapshot = when {
+                !configured -> null
+                group != null -> group.snapshot
+                else -> Prefs.readSnapshot(context)
+            }
+            val parsedAccounts = snapshot?.let { Api.accountsFromJson(it.accountsJson) }
+            val hasSnapshotError = snapshot != null && parsedAccounts == null
+            val fetchError = if (group != null) group.error else RefreshManager.lastError(context)
+            val latestError = fetchError ?: if (hasSnapshotError) context.getString(R.string.msg_parse) else null
+            return WidgetData(configured, snapshot, parsedAccounts.orEmpty(), hasSnapshotError,
+                latestError, WidgetGroups.expanded(context, widgetId),
+                binding?.style ?: Prefs.getStyle(context), group?.name)
+        }
+
+        private fun updateExpansion(context: Context, widgetId: Int, update: (ExpansionState) -> Set<String>) {
+            val data = loadData(context, widgetId)
+            val next = update(data.expansion())
+            if (next != data.savedKeys) WidgetGroups.saveExpanded(context, widgetId, next)
+            render(context, widgetId, data.copy(savedKeys = next))
+        }
+
+        fun renderAll(context: Context) = WidgetGroups.ids(context).forEach { render(context, it) }
+
+        fun renderLegacy(context: Context) = WidgetGroups.ids(context)
+            .filter { WidgetGroups.binding(context, it) == null }.forEach { render(context, it) }
+
+        fun render(context: Context, widgetId: Int) = render(context, widgetId, loadData(context, widgetId))
+
+        private fun render(context: Context, widgetId: Int, data: WidgetData) {
+            AppWidgetManager.getInstance(context).updateAppWidget(widgetId,
+                buildViews(context, widgetId, data, data.expansion()))
+        }
+
+        private fun action(context: Context, widgetId: Int, action: String, mutable: Boolean = false): PendingIntent =
+            PendingIntent.getBroadcast(context, widgetId,
+                Intent(context, UsageWidgetProvider::class.java).setAction(action)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId),
+                PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE))
+
+        private fun buildViews(
+            context: Context, widgetId: Int, data: WidgetData, expansion: ExpansionState
+        ): RemoteViews {
+            val layoutId = when (data.style) {
+                Prefs.STYLE_DARK -> R.layout.widget_layout_dark
+                Prefs.STYLE_LIGHT -> R.layout.widget_layout_light
+                else -> R.layout.widget_layout
+            }
+            val views = RemoteViews(context.packageName, layoutId)
+            val (configured, snapshot, accounts, hasSnapshotError, latestError) = data
+
+            // 组件上不展示“刷新中”，按钮始终显示“刷新”，避免任何持久化或桌面缓存状态造成误导。
+            val status: String = when {
+                latestError != null && snapshot != null ->
+                    context.getString(R.string.status_failed_last, TimeText.short(snapshot.fetchedAt))
+                latestError != null -> context.getString(R.string.status_failed)
+                snapshot != null ->
+                    context.getString(R.string.status_updated, TimeText.short(snapshot.fetchedAt))
+                else -> context.getString(R.string.status_never_updated)
+            }
+            val displayCount = if (hasSnapshotError) 0 else accounts.size
+            val title = data.groupName?.let { "$it · $displayCount" }
+                ?: context.getString(R.string.widget_title, displayCount)
+            views.setTextViewText(R.id.tv_title, title)
+            views.setContentDescription(R.id.tv_title, "$title，点此设置分组和风格")
+            val configure = Intent(context, WidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            views.setOnClickPendingIntent(R.id.tv_title, PendingIntent.getActivity(context, widgetId, configure,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            views.setTextViewText(R.id.tv_status, status)
+            // 账号超过 8 个时切换为两列，减少纵向占用；小列表保留更易读的单列。
+            views.setInt(R.id.lv_accounts, "setNumColumns", if (accounts.size > 8) 2 else 1)
+            views.setTextViewText(R.id.btn_refresh, context.getString(R.string.widget_refresh))
+            // 不调用 setEnabled：部分桌面启动器会缓存 RemoteViews 的 disabled 状态，
+            // 造成按钮后续看似“点不动”。只用文字显示刷新状态，重复点击由 RefreshManager 去重。
+
+            val (expandLabel, expandAction) = when (expansion.action) {
+                ExpansionState.Action.EXPAND -> R.string.widget_expand_all to ACTION_EXPAND_ALL
+                ExpansionState.Action.COLLAPSE -> R.string.widget_collapse_all to ACTION_COLLAPSE_ALL
+                ExpansionState.Action.NONE -> R.string.widget_no_accounts to null
+            }
+            views.setTextViewText(R.id.btn_expand_all, context.getString(expandLabel))
+            views.setViewVisibility(R.id.btn_expand_all, View.VISIBLE)
+
+            val emptyText: String = when {
+                !configured -> context.getString(R.string.msg_unconfigured)
+                latestError != null && snapshot == null -> latestError
+                hasSnapshotError -> context.getString(R.string.msg_parse)
+                snapshot == null -> context.getString(R.string.msg_loading)
+                accounts.isEmpty() -> context.getString(R.string.msg_empty)
+                else -> ""
+            }
+            views.setTextViewText(R.id.tv_empty, emptyText)
+            views.setEmptyView(R.id.lv_accounts, R.id.tv_empty)
+
+            bindAccounts(context, widgetId, views, accounts, expansion.expandedKeys, data.style)
+
+            val refreshPi = action(context, widgetId, ACTION_REFRESH)
+            views.setOnClickPendingIntent(R.id.btn_refresh, refreshPi)
+            views.setOnClickPendingIntent(R.id.root, refreshPi)
+            views.setOnClickPendingIntent(R.id.btn_expand_all, expandAction?.let { action(context, widgetId, it) })
+            views.setPendingIntentTemplate(R.id.lv_accounts, action(context, widgetId, ACTION_ITEM_CLICK, mutable = true))
+
+            return views
+        }
+
+        private fun bindAccounts(
+            context: Context, widgetId: Int, views: RemoteViews,
+            accounts: List<Account>, expandedKeys: Set<String>, style: String
+        ) {
+            val json = Api.accountsToJson(accounts)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && accounts.size <= 40 && json.length <= 24_000) {
+                // 小列表直接随按钮一起发送，不再依赖桌面异步请求卡片或刷新缓存。
+                val items = RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1)
+                accounts.forEachIndexed { index, account ->
+                    items.addItem(index.toLong(), WidgetRow.render(context, account, account.key in expandedKeys, style))
+                }
+                views.setRemoteAdapter(R.id.lv_accounts, items.build())
+                return
+            }
+
+            // 旧系统或大列表：服务只读取本次发布的数据，不读实时偏好。
+            // Intent extras 不参与 adapter 缓存键，因此将快照指纹编码进 data URI。
+            val keys = expandedKeys.sorted()
+            val digest = MessageDigest.getInstance("SHA-256").apply {
+                update(json.toByteArray(Charsets.UTF_8))
+                update(0.toByte())
+                update(JSONArray(keys).toString().toByteArray(Charsets.UTF_8))
+                update(0.toByte())
+                update(style.toByteArray(Charsets.UTF_8))
+            }.digest().joinToString("") { "%02x".format(it) }
+            val serviceIntent = Intent(context, WidgetItemService::class.java).apply {
+                data = Uri.parse("widget-accounts://${context.packageName}/$widgetId/$digest")
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                putExtra(WidgetItemService.EXTRA_ACCOUNTS, json)
+                putStringArrayListExtra(WidgetItemService.EXTRA_EXPANDED, ArrayList(keys))
+                putExtra(WidgetItemService.EXTRA_STYLE, style)
+            }
+            views.setRemoteAdapter(R.id.lv_accounts, serviceIntent)
+        }
+    }
+}
