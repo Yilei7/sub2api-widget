@@ -34,6 +34,7 @@
 │   ├── Dockerfile
 │   └── nginx.conf.example     反向代理片段
 ├── docs/API.md                客户端与中间层的接口契约
+├── AGENTS.md                  AI Agent 部署入口
 ├── docs/DEPLOY.md             服务端 + 手机端部署指南
 ├── docker-compose.yml         一键启动中间层
 ├── ci/debug.keystore          公开的 debug 签名密钥（仅供安装测试）
@@ -98,7 +99,9 @@ git push origin v2.11.0
 
 ## 配置服务端
 
-客户端需要一个提供 `/widget/api/groups` 与 `/widget/api/accounts` 的 HTTPS 中间层，它只读 Sub2API 的数据库，按分组返回账号额度。接口字段见 [`docs/API.md`](docs/API.md)，部署步骤与依赖见 [`server/README.md`](server/README.md)。
+客户端需要一个提供 `/widget/api/groups` 与 `/widget/api/accounts` 的 HTTPS 中间层，它只读 Sub2API 的数据库，按分组返回账号额度。接口字段见 [`docs/API.md`](docs/API.md)，部署步骤与依赖见 [`server/README.md`](server/README.md)。完整部署（含 Docker Compose、Nginx、验收与回滚）见 [`docs/DEPLOY.md`](docs/DEPLOY.md)。
+
+如果交给 AI Agent 部署，让它先读 [`AGENTS.md`](AGENTS.md)，里面指向 `docs/DEPLOY.md` 第 10 节的执行手册。
 
 部署完成后，在 App 里填写：
 

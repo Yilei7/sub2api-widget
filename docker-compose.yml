@@ -7,4 +7,7 @@ services:
     ports:
       # 只监听本机回环地址，由本机 Nginx 反向代理对外提供 HTTPS
       - "127.0.0.1:8099:8099"
+    extra_hosts:
+      # 容器内可用 host.docker.internal 访问宿主机上的 Postgres / Sub2API
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped

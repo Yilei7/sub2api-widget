@@ -34,6 +34,7 @@ Current builds are signed with the repository's public debug keystore ([`ci/debu
 │   ├── Dockerfile
 │   └── nginx.conf.example     reverse-proxy snippet
 ├── docs/API.md                API contract between client and middle layer
+├── AGENTS.md                  entry point for AI-agent deployment
 ├── docs/DEPLOY.md             server + phone deployment guide (Chinese)
 ├── docker-compose.yml         one-command middle layer
 ├── ci/debug.keystore          public debug signing key (installable test builds only)
@@ -98,7 +99,9 @@ git push origin v2.11.0
 
 ## Configure the server
 
-The client needs an HTTPS middle layer exposing `/widget/api/groups` and `/widget/api/accounts`. It reads the Sub2API database in read-only mode and returns per-group account quotas. See [`docs/API.md`](docs/API.md) for the fields and [`server/README.md`](server/README.md) for deployment.
+The client needs an HTTPS middle layer exposing `/widget/api/groups` and `/widget/api/accounts`. It reads the Sub2API database in read-only mode and returns per-group account quotas. See [`docs/API.md`](docs/API.md) for the fields and [`server/README.md`](server/README.md) for deployment; the full runbook (Docker Compose, Nginx, verification, rollback) is in [`docs/DEPLOY.md`](docs/DEPLOY.md) (Chinese).
+
+If an AI agent handles the deployment, point it at [`AGENTS.md`](AGENTS.md) — it leads to the agent runbook in section 10 of `docs/DEPLOY.md`.
 
 Then open the app and fill in:
 
