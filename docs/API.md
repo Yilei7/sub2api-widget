@@ -2,9 +2,11 @@
 
 客户端只与自建的只读中间层通信，不直接访问 Sub2API。所有接口使用 `GET`，只接受 `https://`。
 
+服务端 `usage_api.py` 的 Flask 路由是 `/api/groups`、`/api/accounts`，经反向代理后对外暴露为 `/widget/api/groups`、`/widget/api/accounts`。下文统一用对外路径描述，部署方式见 [`../server/README.md`](../server/README.md)。
+
 ## 鉴权
 
-- 通过查询参数传 `token`：`?token=<Widget Token>`。
+- 通过查询参数传 `token`：`?token=<Widget Token>`；服务端也接受 `X-Widget-Token` 请求头。
 - 客户端会对 Token 做 URL 编码，且不会把它写入日志。
 - 服务端对无效 Token 返回 `401` 或 `403`，客户端统一显示「鉴权失败，请检查 Token」。
 - 不要使用管理员 Key 作为 Widget Token；服务端应只暴露只读数据，并限制可访问的分组。
@@ -29,10 +31,11 @@ https://your-domain.example/widget/api/accounts
 
 ```json
 {
+  "generated_at": "2026-12-25T08:00:00+00:00",
   "groups": [
-    { "id": 7, "name": "绘图月套餐", "platform": "openai", "account_count": 2 },
-    { "id": 20, "name": "GPT", "platform": "openai", "account_count": 3 },
-    { "id": 21, "name": "Grok", "platform": "grok", "account_count": 2 }
+    { "id": 7, "name": "绘图月套餐", "platform": "openai", "sort_order": 1, "account_count": 2 },
+    { "id": 20, "name": "GPT", "platform": "openai", "sort_order": 2, "account_count": 3 },
+    { "id": 21, "name": "Grok", "platform": "grok", "sort_order": 3, "account_count": 2 }
   ]
 }
 ```
@@ -42,30 +45,38 @@ https://your-domain.example/widget/api/accounts
 | `id` | number | 分组 ID，必须为正整数 |
 | `name` | string | 分组名，缺失时显示 `分组 <id>` |
 | `platform` | string? | 分组平台，可为空 |
-| `account_count` | number? | 分组内账号数，仅用于展示 |
+| `sort_order` | number | 排序，客户端忽略（服务端已按此排序） |
+| `account_count` | number? | 组内合格账号数，仅用于展示 |
+
+只返回 `WIDGET_ALLOWED_GROUP_IDS` 白名单内且未删除、启用的分组。
 
 ### `GET /widget/api/accounts?group_id=<id>`
 
 ```json
 {
-  "group": { "id": 21, "name": "Grok", "platform": "grok", "account_count": 2 },
+  "generated_at": "2026-12-25T08:00:00+00:00",
+  "group": { "id": 21, "name": "Grok", "platform": "grok" },
   "accounts": [
     {
       "id": 56,
       "name": "SuperGrok",
-      "short": "super",
+      "short": "SuperGrok",
       "platform": "grok",
-      "quota_snapshot_at": "2026-12-25T06:31:12Z",
-      "h5": { "used_percent": null, "reset_in": "", "stale": false, "window_minutes": 0, "reset_at": null },
-      "d7": { "used_percent": null, "reset_in": "", "stale": false, "window_minutes": null, "reset_at": null },
+      "type": "oauth",
+      "status": "active",
+      "schedulable": true,
+      "last_used_at": "2026-12-25T07:40:00+00:00",
+      "quota_snapshot_at": null,
+      "h5": { "used_percent": null, "remaining_percent": null, "reset_at": null, "reset_in": null, "reset_after_seconds": null, "window_minutes": null, "stale": false },
+      "d7": { "used_percent": null, "remaining_percent": null, "reset_at": null, "reset_in": null, "reset_after_seconds": null, "window_minutes": null, "stale": false },
       "billing_period": {
         "period_type": "weekly",
-        "period_start": "2026-12-24T05:03:38Z",
-        "period_end": "2026-12-31T05:03:38Z",
+        "period_start": "2026-12-24T05:03:38.292505+00:00",
+        "period_end": "2026-12-31T05:03:38.292505+00:00",
         "updated_at": "2026-12-25T06:31:12Z",
+        "usage_percent": 4,
         "monthly_limit": 0,
-        "monthly_used": 0,
-        "usage_percent": 4
+        "monthly_used": 0
       },
       "limits": [
         { "kind": "requests", "model": "grok-4.6", "used": 0, "limit": 8300, "remaining": 8300, "observed_at": "2026-12-25T06:31:12Z" }
@@ -81,7 +92,8 @@ https://your-domain.example/widget/api/accounts
             "label": "7d",
             "used_percent": 4,
             "remaining_percent": 96,
-            "reset_at": "2026-12-31T05:03:38Z",
+            "reset_at": "2026-12-31T05:03:38.292505+00:00",
+            "reset_in": "5天21小时",
             "window_minutes": 10080
           }
         ],
@@ -108,6 +120,9 @@ https://your-domain.example/widget/api/accounts
 | `name` | 完整账号名，展开后显示 |
 | `short` | 卡片显示名；重名时客户端会追加账号名尾部并去重 |
 | `platform` | 平台标识，如 `openai`、`grok`、`anthropic`、`kimi`、`zhipu`、`deepseek` |
+| `type` | 账号类型，如 `oauth`、`apikey`、`setup-token`、`upstream`、`bedrock`、`service_account` |
+| `status` / `schedulable` | 账号状态，服务端已过滤为 `active` 且可调度 |
+| `last_used_at` | 最近使用时间，仅作参考 |
 | `quota_snapshot_at` | 快照采集时间（ISO 8601） |
 | `h5` / `d7` | 旧版窗口字段，见下 |
 | `limits[]` | Grok 的请求 / Token 用量快照 |
@@ -117,10 +132,19 @@ https://your-domain.example/widget/api/accounts
 #### 旧版窗口字段 `h5` / `d7`
 
 ```json
-{ "used_percent": 4.0, "reset_in": "5d21h", "stale": false, "window_minutes": 10080, "reset_at": "2026-12-31T05:03:38Z" }
+{
+  "used_percent": 4.0,
+  "remaining_percent": 96.0,
+  "reset_at": "2026-12-31T05:03:38Z",
+  "reset_in": "5天21小时",
+  "reset_after_seconds": 502000,
+  "window_minutes": 10080,
+  "stale": false
+}
 ```
 
 - `used_percent`：已用百分比 0–100；缺失或快照过期时为 `null`，**不要**用 `0` 代替。
+- `remaining_percent`：剩余百分比，随 `used_percent` 一起为 `null`。
 - `reset_in`：获取时的剩余时长文本，仅作展示，不是实时倒计时。
 - `stale`：数据已过期 / 超过重置时间仍无新值。
 - `window_minutes`：该窗口的实际长度，客户端据此显示标签（例如 `43200` → `30 天`，`0` 或缺失 → 周期未知）。
@@ -133,9 +157,9 @@ https://your-domain.example/widget/api/accounts
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `available` | boolean | 该账号是否存在可展示的额度信息 |
-| `source` | string? | 数据来源，如 `extra_snapshot` |
+| `source` | string? | 数据来源，当前为 `extra_snapshot` |
 | `observed_at` | string? | 快照时间（ISO 8601） |
-| `stale` | boolean | 整份额度是否已过期 |
+| `stale` | boolean | 整份额度是否已过期（快照超过 15 分钟，或 reset 已过期且没有新快照） |
 | `windows[]` | array | 额度窗口，见下 |
 | `limits[]` | array | 请求 / Token 一类限额，结构同 Grok `limits` |
 | `balances[]` | array | 余额，见下 |
@@ -147,16 +171,17 @@ https://your-domain.example/widget/api/accounts
 | 字段 | 说明 |
 | --- | --- |
 | `key` | 窗口标识：`5h`、`7d`、`7d_oi`、`weekly` 等 |
-| `label` | 展示用短标签，如 `5 小时`、`7 天`、`7d OI` |
+| `label` | 展示用短标签，如 `5h`、`7d`、`7d OI` |
 | `used_percent` | 已用百分比 0–100；缺失为 `null` |
 | `remaining_percent` | 剩余百分比；缺失为 `null` |
 | `reset_at` | 重置时间（ISO 8601） |
+| `reset_in` | 获取时的剩余时长文本 |
 | `window_minutes` | 窗口长度（分钟） |
 
 余额对象：
 
 ```json
-{ "amount": 12.5, "currency": "USD", "available": 12.5 }
+{ "currency": "CNY", "balance": 12.5 }
 ```
 
 `unavailable_reason` 取值：
@@ -164,9 +189,9 @@ https://your-domain.example/widget/api/accounts
 | 值 | 含义 |
 | --- | --- |
 | `unsupported_account_type` | 该账号类型没有内置窗口额度（如 API Key、Upstream、Bedrock） |
-| `no_snapshot` | 还没有额度快照 |
-| `snapshot_stale` | 快照已过期 |
-| `upstream_error` | 上游查询失败（当前阶段不产生） |
+| `no_snapshot` | 还没有额度快照（含 Gemini / Antigravity） |
+| `snapshot_stale` | 预留 |
+| `upstream_error` | 预留（当前阶段不产生） |
 
 #### 客户端渲染规则
 
@@ -181,4 +206,11 @@ https://your-domain.example/widget/api/accounts
 
 ### 旧版 `GET /widget/api/accounts`（不带 `group_id`）
 
-返回 `{"accounts":[...]}`，没有 `group` 字段。旧服务端会跳过 `h5`、`d7` 都为空的账号，所以 Claude、CN 等只有 `quota` 的账号不会出现在这个接口里；新组件请使用分组接口。
+返回 `{"generated_at": "...", "accounts":[...]}`，没有 `group` 字段。旧服务端会跳过 `h5`、`d7` 都为空的账号，所以 Claude、CN 等只有 `quota` 的账号不会出现在这个接口里；新组件请使用分组接口。
+
+该接口保留原有主动刷新逻辑：对 `codex_5h_used_percent > 0` 的账号调用 Sub2API 的 `/api/v1/admin/accounts/<id>/usage?source=active&force=true`，30 秒内不重复。`SUB2API_ADMIN_KEY` 为空时刷新请求会失败但不影响响应。迁移到分组接口后不会再触发该逻辑。
+
+### 其他端点
+
+- `GET /widget/api/usage`：用户 API Key 配额（`api_keys` 表），小组件不使用。
+- `GET /healthz`：返回 `ok`，不经过 `/widget/api/` 前缀。
