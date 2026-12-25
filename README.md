@@ -1,3 +1,5 @@
+**简体中文** · [English](README.en.md)
+
 # Sub2API 限额小组件
 
 一个 Android 原生桌面小组件，用来在手机桌面上查看 [Sub2API](https://github.com/Wei-Shaw/sub2api) 中转站里**各分组账号的额度余量**。
@@ -24,7 +26,8 @@
 │   └── src/main/java/top/chanceapi/widget/
 ├── server/                    Sub2API 只读中间层（Flask），提供 /widget/api/*
 ├── docs/API.md                客户端与中间层的接口契约
-├── .github/workflows/         GitHub Actions：测试 + 构建 Debug APK
+├── .github/workflows/         GitHub Actions：测试 + Debug APK，标签触发 Release APK
+├── README.en.md               英文说明
 ├── build.gradle.kts
 ├── settings.gradle.kts
 └── gradlew / gradlew.bat
@@ -64,7 +67,23 @@ keyPassword=******
 ./gradlew assembleRelease
 ```
 
-没有该文件时 release 变体不会签名，不影响 debug 构建。若要长期分发，建议把 keystore 放到 GitHub Actions Secrets，由 CI 出包。
+没有该文件时 release 变体不会签名，不影响 debug 构建。
+
+### 用 GitHub Actions 发布
+
+推送 `v` 开头的标签（如 `v2.11.0`）会触发 `.github/workflows/release.yml`，构建签名后的 release APK 并创建 GitHub Release。先在仓库 Secrets 里配置：
+
+| Secret | 说明 |
+| --- | --- |
+| `RELEASE_KEYSTORE_BASE64` | keystore 的 Base64：`base64 -w0 release.keystore` |
+| `RELEASE_STORE_PASSWORD` | keystore 密码 |
+| `RELEASE_KEY_ALIAS` | 密钥别名 |
+| `RELEASE_KEY_PASSWORD` | 密钥密码 |
+
+```bash
+git tag v2.11.0
+git push origin v2.11.0
+```
 
 ## 配置服务端
 

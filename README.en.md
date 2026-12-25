@@ -1,0 +1,134 @@
+**English** · [简体中文](README.md)
+
+# Sub2API Quota Widget
+
+A native Android home-screen widget that shows the **remaining quota of every account in a [Sub2API](https://github.com/Wei-Shaw/sub2api) relay group**.
+
+Each widget instance is bound to one group and lists all eligible accounts in it, with their 5-hour / 7-day (or actual platform window) usage and reset time. It supports scrolling, multiple instances, light / dark / system themes, manual refresh and ~30-minute background refresh.
+
+> The app never talks to Sub2API directly and never needs an admin key. It calls a small read-only middle layer that you host yourself (see [`server/`](server/) and [`docs/API.md`](docs/API.md)), authenticated with a dedicated Widget Token.
+
+## Features
+
+- **Group-based**: pick a group when adding a widget, tap the widget title to change it later. Group, appearance and expansion state are stored per instance.
+- **Multiple accounts**: every eligible account returned by the API is shown; more than 8 switches to two columns; accounts are never hidden just because quota data is missing.
+- **Multiple platforms**: OpenAI / Codex 5h and 7d; Grok billing-period quota plus request / token limits; Claude 5h, 7d and 7d OI; Kimi, Zhipu and DeepSeek coding-plan windows and balances.
+- **No invented numbers**: missing values show `—`, stale snapshots are marked as stale, a real `0%` stays `0%`. Labels follow the actual `window_minutes` returned by the API instead of assuming 5 hours / 7 days.
+- **Refresh**: the top-right button refreshes only the group of that instance; concurrent requests for the same connection and group are coalesced; a failed refresh keeps the last successful snapshot.
+- **Appearance**: light, dark and follow-system color sets; progress bars change color at 70% / 90%.
+- **Privacy**: the token lives only in the app's private SharedPreferences, `allowBackup=false`, and cleartext HTTP is blocked.
+
+## Repository layout
+
+```text
+.
+├── app/                       Android client (Kotlin)
+│   └── src/main/java/top/chanceapi/widget/
+├── server/                    Read-only Sub2API middle layer (Flask), serves /widget/api/*
+├── docs/API.md                API contract between client and middle layer
+├── .github/workflows/         GitHub Actions: tests + debug APK, tagged release APK
+├── build.gradle.kts
+├── settings.gradle.kts
+└── gradlew / gradlew.bat
+```
+
+## Requirements
+
+| Component | Version |
+| --- | --- |
+| JDK | 17 |
+| Android SDK | Platform 34, Build-Tools 34.0.0 |
+| Gradle | 8.7 (via wrapper) |
+| Android | 8.0 (API 26) or newer |
+
+## Build the client
+
+```bash
+./gradlew testDebugUnitTest assembleDebug
+```
+
+Output: `app/build/outputs/apk/debug/app-debug.apk`.
+
+You can also open the repository root directly in Android Studio. Do not commit the SDK path in `local.properties`.
+
+### Signed release build
+
+No signing material is included in the repository. To build a release APK, create `keystore.properties` in the repository root (it is ignored by git):
+
+```properties
+storeFile=/absolute/path/to/your-release.jks
+storePassword=******
+keyAlias=your-alias
+keyPassword=******
+```
+
+```bash
+./gradlew assembleRelease
+```
+
+Without that file the release variant is simply unsigned and the debug build is unaffected.
+
+### Release via GitHub Actions
+
+Pushing a tag such as `v2.11.0` runs `.github/workflows/release.yml`, builds a signed release APK and attaches it to a GitHub Release. Configure these repository secrets first:
+
+| Secret | Description |
+| --- | --- |
+| `RELEASE_KEYSTORE_BASE64` | Base64-encoded keystore: `base64 -w0 release.keystore` |
+| `RELEASE_STORE_PASSWORD` | Keystore password |
+| `RELEASE_KEY_ALIAS` | Key alias |
+| `RELEASE_KEY_PASSWORD` | Key password |
+
+```bash
+git tag v2.11.0
+git push origin v2.11.0
+```
+
+## Configure the server
+
+The client needs an HTTPS middle layer exposing `/widget/api/groups` and `/widget/api/accounts`. It reads the Sub2API database in read-only mode and returns per-group account quotas. See [`docs/API.md`](docs/API.md) for the fields and [`server/README.md`](server/README.md) for deployment.
+
+Then open the app and fill in:
+
+- **Endpoint**: `https://your-domain.example/widget/api/accounts`
+- **Widget Token**: the read-only token configured on the server
+
+Save, add the widget to your home screen and choose a group when prompted.
+
+> The server is self-hosted; this project does not provide a public instance.
+
+## Security and privacy
+
+- The client only accepts HTTPS and does not follow redirects.
+- The token is stored in the app's private storage and excluded from system backups.
+- Use a dedicated read-only Widget Token on the server and restrict which groups it may query; never ship an admin key in the client.
+- The quota adapters only read whitelisted snapshot fields from the database and **never** probe upstream providers because a widget refreshed. The legacy non-group endpoint keeps its historical refresh behavior; migrating to the group endpoint stops triggering it.
+
+Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md) instead of posting tokens or server details in a public issue.
+
+## Known limitations
+
+- Android home-screen widget only; iOS is not supported.
+- Background refresh relies on the system AppWidget schedule (roughly every 30 minutes) and may be delayed by battery optimizations.
+- Account types without persisted quota snapshots (Gemini, Antigravity, API keys, Bedrock, ...) show no window quota yet — "no built-in window quota" or "no usage data" — and never a fake percentage. This is planned for a later stage.
+- Grok period quota and Claude multi-window display require the newer `quota` field from the server; older servers still work for basic OpenAI and Grok data through `h5` / `d7`.
+- UI behavior has been manually checked on a Xiaomi phone, but automated tests cover parsing and state logic only, not on-device UI.
+
+## Contributing
+
+Issues and pull requests are welcome. Before submitting, run:
+
+```bash
+./gradlew testDebugUnitTest assembleDebug
+```
+
+When adding or changing platform fields, update `docs/API.md` and the sanitized fixture tests under `app/src/test`. Never commit real accounts, tokens, domains or server paths.
+
+## License
+
+[MIT](LICENSE)
+
+## Acknowledgements
+
+- [Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api) — the upstream relay project
+- Every open-source AI quota widget on GitHub — this tool learned a lot from them
