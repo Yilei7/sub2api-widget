@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import java.security.MessageDigest
@@ -185,6 +186,14 @@ class UsageWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.tv_title, PendingIntent.getActivity(context, widgetId, configure,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             views.setTextViewText(R.id.tv_status, status)
+            val systemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+            val darkStyle = data.style == Prefs.STYLE_DARK ||
+                (data.style == Prefs.STYLE_SYSTEM && systemDark)
+            views.setTextColor(R.id.tv_status, when {
+                latestError != null -> if (darkStyle) 0xFFF87171.toInt() else 0xFFDC2626.toInt()
+                else -> if (darkStyle) 0x80FFFFFF.toInt() else 0x61000000.toInt()
+            })
             // 账号超过 8 个时切换为两列，减少纵向占用；小列表保留更易读的单列。
             views.setInt(R.id.lv_accounts, "setNumColumns", if (accounts.size > 8) 2 else 1)
             views.setTextViewText(R.id.btn_refresh, context.getString(R.string.widget_refresh))
@@ -230,7 +239,7 @@ class UsageWidgetProvider : AppWidgetProvider() {
                 // 小列表直接随按钮一起发送，不再依赖桌面异步请求卡片或刷新缓存。
                 val items = RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1)
                 accounts.forEachIndexed { index, account ->
-                    items.addItem(index.toLong(), WidgetRow.render(context, account, account.key in expandedKeys, style))
+                    items.addItem(index.toLong(), WidgetRow.render(context, account, account.key in expandedKeys, style, dense = accounts.size > 8))
                 }
                 views.setRemoteAdapter(R.id.lv_accounts, items.build())
                 return

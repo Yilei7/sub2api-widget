@@ -7,16 +7,20 @@
     <color name="app_outline">#454B5A</color>
 
     <!-- 小组件配色（深色夜间） -->
-    <color name="widget_bg">#1E1F24</color>
-    <color name="widget_stroke">#33FFFFFF</color>
-    <color name="widget_card_bg">#2A2B33</color>
-    <color name="widget_card_bg_pressed">#383944</color>
-    <color name="widget_card_stroke">#1AFFFFFF</color>
+    <color name="widget_bg">#1E1F26</color>
+    <color name="widget_bg_top">#24252D</color>
+    <color name="widget_bg_bottom">#191A20</color>
+    <color name="widget_stroke">#2EFFFFFF</color>
+    <color name="widget_card_bg">#2B2D36</color>
+    <color name="widget_card_bg_pressed">#363946</color>
+    <color name="widget_card_stroke">#1FFFFFFF</color>
+    <color name="widget_card_divider">#1AFFFFFF</color>
     <color name="widget_text_primary">#FFFFFF</color>
     <color name="widget_text_secondary">#B3FFFFFF</color>
     <color name="widget_text_tertiary">#80FFFFFF</color>
-    <color name="widget_progress_track">#33FFFFFF</color>
+    <color name="widget_progress_track">#2EFFFFFF</color>
     <color name="widget_refresh_bg">#1FFFFFFF</color>
     <color name="widget_refresh_bg_pressed">#3DFFFFFF</color>
     <color name="widget_refresh_bg_disabled">#0DFFFFFF</color>
+    <color name="widget_refresh_stroke">#33FFFFFF</color>
 </resources>

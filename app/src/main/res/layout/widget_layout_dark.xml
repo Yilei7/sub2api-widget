@@ -4,10 +4,13 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="10dp"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    android:paddingTop="11dp"
+    android:paddingBottom="11dp"
     android:background="@drawable/widget_bg_dark">
 
-    <!-- 第一行：标题 + 状态 -->
+    <!-- 第一行：标题 + 更新时间 + 刷新 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -23,30 +26,31 @@
             android:ellipsize="end"
             android:text="Sub2API 限额"
             android:textColor="#FFFFFFFF"
-            android:textSize="12sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_status"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
+            android:layout_marginStart="6dp"
+            android:maxWidth="118dp"
             android:maxLines="1"
             android:ellipsize="end"
             android:text=""
             android:textColor="#80FFFFFF"
-            android:textSize="10sp" />
+            android:textSize="9.5sp" />
 
         <TextView
             android:id="@+id/btn_refresh"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:paddingStart="9dp"
-            android:paddingEnd="9dp"
+            android:layout_marginStart="8dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
             android:paddingTop="5dp"
             android:paddingBottom="5dp"
-            android:background="@drawable/btn_refresh_bg"
+            android:background="@drawable/btn_refresh_bg_dark"
             android:maxLines="1"
             android:text="↻ 刷新"
             android:textColor="#FFFFFFFF"
@@ -62,19 +66,20 @@
             android:id="@+id/lv_accounts"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:horizontalSpacing="6dp"
-            android:verticalSpacing="6dp"
+            android:horizontalSpacing="7dp"
+            android:verticalSpacing="8dp"
             android:stretchMode="columnWidth"
             android:numColumns="1"
             android:gravity="top"
-            android:paddingTop="5dp"
+            android:paddingTop="8dp"
             android:paddingBottom="4dp"
             android:clipToPadding="true"
             android:divider="@null"
             android:dividerHeight="0dp"
             android:scrollbars="vertical"
             android:fadeScrollbars="true"
-            android:scrollbarStyle="insideOverlay" />
+            android:scrollbarStyle="insideOverlay"
+            android:scrollbarSize="3dp" />
 
         <TextView
             android:id="@+id/tv_empty"
@@ -82,7 +87,8 @@
             android:layout_height="match_parent"
             android:visibility="gone"
             android:gravity="center"
-            android:padding="8dp"
+            android:padding="10dp"
+            android:lineSpacingExtra="3dp"
             android:text=""
             android:textColor="#B3FFFFFF"
             android:textSize="12sp" />
@@ -94,22 +100,21 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="end|center_vertical"
-        android:layout_marginTop="4dp">
+        android:layout_marginTop="2dp">
 
         <TextView
             android:id="@+id/btn_expand_all"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
             android:paddingTop="4dp"
             android:paddingBottom="4dp"
-            android:background="@drawable/btn_refresh_bg"
+            android:background="@drawable/btn_refresh_bg_dark"
             android:maxLines="1"
             android:text="展开全部"
             android:textColor="#B3FFFFFF"
-            android:textSize="10sp" />
+            android:textSize="9.5sp" />
     </LinearLayout>
-
 
 </LinearLayout>

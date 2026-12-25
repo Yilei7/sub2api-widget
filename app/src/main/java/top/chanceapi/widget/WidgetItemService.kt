@@ -32,7 +32,7 @@ private class ItemFactory(
     override fun onDestroy() {}
     override fun getCount(): Int = items.size
     override fun getViewAt(position: Int): RemoteViews? = items.getOrNull(position)?.let {
-        WidgetRow.render(context, it, it.key in expandedKeys, style)
+        WidgetRow.render(context, it, it.key in expandedKeys, style, dense = items.size > 8)
     }
     override fun getLoadingView(): RemoteViews? = null
     override fun getViewTypeCount(): Int = 1
@@ -41,7 +41,7 @@ private class ItemFactory(
 }
 
 internal object WidgetRow {
-    fun render(context: Context, a: Account, expanded: Boolean, style: String = Prefs.STYLE_SYSTEM): RemoteViews {
+    fun render(context: Context, a: Account, expanded: Boolean, style: String = Prefs.STYLE_SYSTEM, dense: Boolean = false): RemoteViews {
         val itemLayout = when (style) {
             Prefs.STYLE_DARK -> R.layout.widget_item_dark
             Prefs.STYLE_LIGHT -> R.layout.widget_item_light
@@ -59,6 +59,8 @@ internal object WidgetRow {
         val platform = a.platform.orEmpty().lowercase()
         val grok = platform.contains("grok") || platform.contains("xai") ||
             a.grokBilling != null || a.grokLimits.isNotEmpty()
+        v.setViewVisibility(R.id.it_dot, if (dense) View.GONE else View.VISIBLE)
+        v.setTextColor(R.id.it_dot, platformColor(platform, grok))
         val quotaWindows = a.quota?.windows.orEmpty()
         val genericWindow = !grok && quotaWindows.isNotEmpty()
         val quotaH5 = quotaWindows.firstOrNull { it.key == "5h" || it.key == "session" }
@@ -77,7 +79,8 @@ internal object WidgetRow {
             else -> ""
         }
         v.setTextViewText(R.id.it_status, note)
-        v.setViewVisibility(R.id.it_status, if (note.isNotEmpty()) View.VISIBLE else View.GONE)
+        // 收起时只保留名称与额度条，状态说明统一收进详情，避免桌面信息过载。
+        v.setViewVisibility(R.id.it_status, if (expanded && note.isNotEmpty()) View.VISIBLE else View.GONE)
         v.setViewVisibility(R.id.it_h5_row, if (codex && !empty) View.VISIBLE else View.GONE)
         v.setViewVisibility(R.id.it_d7_row, if (codex && !empty) View.VISIBLE else View.GONE)
         v.setTextViewText(R.id.it_h5_label, windowLabel(h5, "5 小时"))
@@ -85,7 +88,7 @@ internal object WidgetRow {
         v.setTextViewText(R.id.it_h5_reset, resetText(windowLabel(h5, "5 小时"), h5))
         v.setTextViewText(R.id.it_d7_reset, resetText(windowLabel(d7, "7 天"), d7))
         listOf(R.id.it_h5_reset, R.id.it_d7_reset).forEach {
-            v.setViewVisibility(it, if (codex && !empty) View.VISIBLE else View.GONE)
+            v.setViewVisibility(it, if (expanded && codex && !empty) View.VISIBLE else View.GONE)
         }
         if (grok) {
             bindGrok(v, a, expanded)
@@ -123,6 +126,18 @@ internal object WidgetRow {
 
     private fun quotaPercent(w: QuotaWindow): String = w.usedPercent?.let { "${it.toInt()}%" } ?: "—"
 
+    /** 卡片左侧小圆点按平台着色，同一分组内混排不同类型账号时更容易区分。 */
+    private fun platformColor(platform: String, grok: Boolean): Int = when {
+        grok -> 0xFF8B5CF6.toInt()
+        platform.contains("anthropic") || platform.contains("claude") -> 0xFFD97757.toInt()
+        platform.contains("openai") || platform.contains("codex") || platform.contains("gpt") -> 0xFF12A594.toInt()
+        platform.contains("kimi") || platform.contains("moonshot") -> 0xFF6366F1.toInt()
+        platform.contains("zhipu") || platform.contains("glm") -> 0xFF2563EB.toInt()
+        platform.contains("deepseek") -> 0xFF4D6BFE.toInt()
+        platform.contains("gemini") || platform.contains("google") -> 0xFF4285F4.toInt()
+        else -> 0xFF94A3B8.toInt()
+    }
+
     private fun formatBalances(values: List<QuotaBalance>): String = values.joinToString(" / ") {
         val amount = count(it.available ?: it.amount)
         if (it.currency.isNullOrBlank()) amount else "$amount ${it.currency}"
@@ -136,18 +151,18 @@ internal object WidgetRow {
         val billing = a.grokBilling
         val quota = GrokQuota.window(billing)
         val label = windowLabel(quota, "周期额度")
-        v.setViewVisibility(R.id.it_d7_row, if (quota?.usedPercent != null) View.VISIBLE else View.GONE)
+        // 收起态只保留额度条：有周期窗口就展示轨道与百分比，无数据时百分比显示“—”。
+        v.setViewVisibility(R.id.it_d7_row, if (quota != null) View.VISIBLE else View.GONE)
         v.setTextViewText(R.id.it_d7_label, label)
         bind(v, quota, R.id.it_d7_pct, R.id.it_pb_d7_green, R.id.it_pb_d7_orange, R.id.it_pb_d7_red)
-        v.setViewVisibility(R.id.it_details, View.GONE)
-        v.setViewVisibility(R.id.it_status, View.VISIBLE)
         v.setTextViewText(R.id.it_status, when {
             quota?.stale == true -> "周期已结束 · 等待新额度快照"
             quota?.usedPercent == null -> "暂无周期额度数据"
             else -> "距重置 ${quota.resetIn}"
         })
-        v.setViewVisibility(R.id.it_grok_limits, if (expanded) View.VISIBLE else View.GONE)
-        v.setViewVisibility(R.id.it_grok_billing, View.VISIBLE)
+        v.setViewVisibility(R.id.it_status, if (expanded) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.it_grok_limits, if (expanded && a.grokLimits.isNotEmpty()) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.it_grok_billing, if (expanded) View.VISIBLE else View.GONE)
         val period = when (billing?.periodType?.lowercase()) {
             "weekly" -> "每周"
             "monthly" -> "每月"
