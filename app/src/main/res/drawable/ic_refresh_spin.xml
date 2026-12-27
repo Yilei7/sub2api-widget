@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 旋转中的刷新箭头：ProgressBar 的 indeterminateDrawable，显示时自动循环旋转 -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_refresh_ring">
+    <target
+        android:name="rotation"
+        android:animation="@animator/refresh_spin" />
+</animated-vector>

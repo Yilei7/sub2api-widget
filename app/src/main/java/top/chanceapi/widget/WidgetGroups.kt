@@ -1,8 +1,11 @@
 package top.chanceapi.widget
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import java.util.concurrent.CountDownLatch
@@ -18,8 +21,18 @@ internal object WidgetGroups {
     private val main = Handler(Looper.getMainLooper())
 
     private fun prefs(c: Context) = c.getSharedPreferences("widget_groups", Context.MODE_PRIVATE)
-    fun ids(c: Context): IntArray = AppWidgetManager.getInstance(c)
-        .getAppWidgetIds(ComponentName(c, UsageWidgetProvider::class.java))
+
+    /** 默认入口 + 宽版入口共用同一套渲染逻辑，这里要汇总所有入口的实例 ID。 */
+    private val providers = listOf(
+        UsageWidgetProvider::class.java,
+        WideWidgetProvider::class.java
+    )
+
+    fun ids(c: Context): IntArray {
+        val manager = AppWidgetManager.getInstance(c)
+        return providers.flatMap { manager.getAppWidgetIds(ComponentName(c, it)).asList() }
+            .distinct().toIntArray()
+    }
     fun owns(c: Context, id: Int): Boolean = id != AppWidgetManager.INVALID_APPWIDGET_ID && id in ids(c)
 
     fun binding(c: Context, widgetId: Int): GroupBinding? = synchronized(lock) {
@@ -87,6 +100,10 @@ internal object WidgetGroups {
             latch.await(26, TimeUnit.SECONDS)
             return
         }
+        // 记下本轮开始时间并立刻重绘一次，让组件上的刷新图标转起来；
+        // 进程中途被杀时由看门闹钟清理过期标记，避免一直转圈。
+        val startedAt = markRefreshing(c, groupId)
+        main.post { runCatching { renderGroup(c, groupId) } }
         try {
             val result = runCatching { Api.fetch(url, token, groupId) }.getOrDefault(FetchResult.NetworkError)
             synchronized(lock) {
@@ -115,9 +132,65 @@ internal object WidgetGroups {
             }
         } finally {
             synchronized(lock) { running.remove(key); latch.countDown() }
-            main.post {
-                ids(c).filter { binding(c, it)?.id == groupId }.forEach { UsageWidgetProvider.render(c, it) }
+            clearRefreshing(c, groupId, startedAt)
+            main.post { runCatching { renderGroup(c, groupId) } }
+        }
+    }
+
+    private const val REFRESH_TIMEOUT_MS = 30_000L
+    private const val HEAL_ALARM_DELAY_MS = 32_000L
+
+    /** 该分组是否正在刷新：开始时间在有效期内才算，超过 [REFRESH_TIMEOUT_MS] 自动视为已结束。 */
+    fun isRefreshing(c: Context, groupId: Long): Boolean {
+        val startedAt = prefs(c).getLong("refreshing:$groupId", 0L)
+        if (startedAt <= 0L) return false
+        val elapsed = System.currentTimeMillis() - startedAt
+        return elapsed in 0 until REFRESH_TIMEOUT_MS
+    }
+
+    /** 清理已超时的分组刷新标记（进程被回收后由闹钟触发重绘时调用）。 */
+    fun expireStaleRefreshes(c: Context): Boolean {
+        val p = prefs(c)
+        val now = System.currentTimeMillis()
+        val editor = p.edit()
+        var changed = false
+        p.all.forEach { (key, value) ->
+            if (key.startsWith("refreshing:")) {
+                val startedAt = (value as? Long) ?: 0L
+                if (startedAt <= 0L || now - startedAt >= REFRESH_TIMEOUT_MS || now < startedAt) {
+                    editor.remove(key)
+                    changed = true
+                }
             }
         }
+        if (changed) editor.apply()
+        return changed
+    }
+
+    private fun markRefreshing(c: Context, groupId: Long): Long {
+        val startedAt = System.currentTimeMillis()
+        prefs(c).edit().putLong("refreshing:$groupId", startedAt).apply()
+        val am = c.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return startedAt
+        try {
+            am.set(AlarmManager.RTC, startedAt + HEAL_ALARM_DELAY_MS, healIntent(c))
+        } catch (_: Throwable) {
+        }
+        return startedAt
+    }
+
+    private fun clearRefreshing(c: Context, groupId: Long, startedAt: Long) {
+        val p = prefs(c)
+        if (p.getLong("refreshing:$groupId", 0L) == startedAt) p.edit().remove("refreshing:$groupId").apply()
+    }
+
+    private fun healIntent(c: Context): PendingIntent = PendingIntent.getBroadcast(
+        c,
+        5,
+        Intent(c, UsageWidgetProvider::class.java).setAction(UsageWidgetProvider.ACTION_RERENDER),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    private fun renderGroup(c: Context, groupId: Long) {
+        ids(c).filter { binding(c, it)?.id == groupId }.forEach { UsageWidgetProvider.render(c, it) }
     }
 }

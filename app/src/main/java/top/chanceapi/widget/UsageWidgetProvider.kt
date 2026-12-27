@@ -9,12 +9,13 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import java.security.MessageDigest
 import org.json.JSONArray
 import android.view.View
 import android.widget.RemoteViews
 
-class UsageWidgetProvider : AppWidgetProvider() {
+open class UsageWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
         val app = context.applicationContext
@@ -28,6 +29,28 @@ class UsageWidgetProvider : AppWidgetProvider() {
 
     override fun onRestored(context: Context, oldWidgetIds: IntArray, newWidgetIds: IntArray) {
         WidgetGroups.restore(context, oldWidgetIds, newWidgetIds)
+    }
+
+    /**
+     * 桌面上拖动边框改变组件尺寸后，系统会回调这里。旧代码没有处理这个回调，
+     * 即使桌面已经换了尺寸，组件内容也不会按新宽高重排。现在按新尺寸重新渲染，
+     * 并记录尺寸日志（adb logcat -s Sub2APIWidget），便于在平板上确认回调是否到达。
+     */
+    override fun onAppWidgetOptionsChanged(
+        context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: android.os.Bundle
+    ) {
+        val app = context.applicationContext
+        val width = WidgetLayout.widthDp(newOptions)
+        val height = WidgetLayout.heightDp(newOptions)
+        Log.d(
+            "Sub2APIWidget",
+            "options changed id=$appWidgetId size=${width}x${height}dp " +
+                "minW=${newOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)} " +
+                "maxW=${newOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)} " +
+                "minH=${newOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)} " +
+                "maxH=${newOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)}"
+        )
+        render(app, appWidgetId)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -60,6 +83,7 @@ class UsageWidgetProvider : AppWidgetProvider() {
             ACTION_REFRESH_ALL -> requestRefresh(app, WidgetGroups.ids(app))
             ACTION_RERENDER -> {
                 RefreshManager.expireIfStale(app)
+                WidgetGroups.expireStaleRefreshes(app)
                 renderAll(app)
             }
             else -> super.onReceive(context, intent)
@@ -107,7 +131,8 @@ class UsageWidgetProvider : AppWidgetProvider() {
             val latestError: String?,
             val savedKeys: Set<String>,
             val style: String,
-            val groupName: String?
+            val groupName: String?,
+            val groupId: Long?
         ) {
             fun expansion() = ExpansionState(accounts.map(Account::key), savedKeys)
         }
@@ -127,7 +152,7 @@ class UsageWidgetProvider : AppWidgetProvider() {
             val latestError = fetchError ?: if (hasSnapshotError) context.getString(R.string.msg_parse) else null
             return WidgetData(configured, snapshot, parsedAccounts.orEmpty(), hasSnapshotError,
                 latestError, WidgetGroups.expanded(context, widgetId),
-                binding?.style ?: Prefs.getStyle(context), group?.name)
+                binding?.style ?: Prefs.getStyle(context), group?.name, binding?.id)
         }
 
         private fun updateExpansion(context: Context, widgetId: Int, update: (ExpansionState) -> Set<String>) {
@@ -167,7 +192,13 @@ class UsageWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, layoutId)
             val (configured, snapshot, accounts, hasSnapshotError, latestError) = data
 
-            // 组件上不展示“刷新中”，按钮始终显示“刷新”，避免任何持久化或桌面缓存状态造成误导。
+            // 正在刷新时把按钮前面的圆形箭头替换成旋转动画（ProgressBar 的 indeterminate 动画，
+            // 由桌面进程自己驱动，刷新结束重新下发 RemoteViews 后停回静态箭头）。
+            val refreshing = data.groupId?.let { WidgetGroups.isRefreshing(context, it) }
+                ?: RefreshManager.isRefreshing(context)
+            views.setViewVisibility(R.id.iv_refresh, if (refreshing) View.GONE else View.VISIBLE)
+            views.setViewVisibility(R.id.pb_refresh, if (refreshing) View.VISIBLE else View.GONE)
+
             val status: String = when {
                 latestError != null && snapshot != null ->
                     context.getString(R.string.status_failed_last, TimeText.short(snapshot.fetchedAt))
@@ -194,9 +225,13 @@ class UsageWidgetProvider : AppWidgetProvider() {
                 latestError != null -> if (darkStyle) 0xFFF87171.toInt() else 0xFFDC2626.toInt()
                 else -> if (darkStyle) 0x80FFFFFF.toInt() else 0x61000000.toInt()
             })
-            // 账号超过 8 个时切换为两列，减少纵向占用；小列表保留更易读的单列。
-            views.setInt(R.id.lv_accounts, "setNumColumns", if (accounts.size > 8) 2 else 1)
-            views.setTextViewText(R.id.btn_refresh, context.getString(R.string.widget_refresh))
+            // 列数跟随组件实际宽度：手机竖屏 1 列；横屏/平板自动 2~3 列；超过 8 个账号至少 2 列。
+            val widgetOptions = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
+            val columns = WidgetLayout.columns(WidgetLayout.widthDp(widgetOptions), accounts.size)
+            val dense = WidgetLayout.dense(columns)
+            views.setInt(R.id.lv_accounts, "setNumColumns", columns)
+            views.setTextViewText(R.id.tv_refresh, context.getString(R.string.widget_refresh))
+            views.setContentDescription(R.id.btn_refresh, context.getString(R.string.widget_refresh))
             // 不调用 setEnabled：部分桌面启动器会缓存 RemoteViews 的 disabled 状态，
             // 造成按钮后续看似“点不动”。只用文字显示刷新状态，重复点击由 RefreshManager 去重。
 
@@ -221,7 +256,7 @@ class UsageWidgetProvider : AppWidgetProvider() {
 
             val compact = Prefs.getDensity(context) == Prefs.DENSITY_COMPACT
             if (compact) applyCompact(context, views)
-            bindAccounts(context, widgetId, views, accounts, expansion.expandedKeys, data.style, compact)
+            bindAccounts(context, widgetId, views, accounts, expansion.expandedKeys, data.style, compact, dense)
 
             val refreshPi = action(context, widgetId, ACTION_REFRESH)
             views.setOnClickPendingIntent(R.id.btn_refresh, refreshPi)
@@ -243,14 +278,14 @@ class UsageWidgetProvider : AppWidgetProvider() {
         private fun bindAccounts(
             context: Context, widgetId: Int, views: RemoteViews,
             accounts: List<Account>, expandedKeys: Set<String>, style: String,
-            compact: Boolean = false
+            compact: Boolean = false, dense: Boolean = false
         ) {
             val json = Api.accountsToJson(accounts)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && accounts.size <= 40 && json.length <= 24_000) {
                 // 小列表直接随按钮一起发送，不再依赖桌面异步请求卡片或刷新缓存。
                 val items = RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1)
                 accounts.forEachIndexed { index, account ->
-                    items.addItem(index.toLong(), WidgetRow.render(context, account, account.key in expandedKeys, style, dense = accounts.size > 8, compact = compact))
+                    items.addItem(index.toLong(), WidgetRow.render(context, account, account.key in expandedKeys, style, dense = dense, compact = compact))
                 }
                 views.setRemoteAdapter(R.id.lv_accounts, items.build())
                 return
@@ -267,6 +302,8 @@ class UsageWidgetProvider : AppWidgetProvider() {
                 update(style.toByteArray(Charsets.UTF_8))
                 update(0.toByte())
                 update((if (compact) Prefs.DENSITY_COMPACT else Prefs.DENSITY_STANDARD).toByteArray(Charsets.UTF_8))
+                update(0.toByte())
+                update((if (dense) 1 else 0).toByte())
             }.digest().joinToString("") { "%02x".format(it) }
             val serviceIntent = Intent(context, WidgetItemService::class.java).apply {
                 data = Uri.parse("widget-accounts://${context.packageName}/$widgetId/$digest")
@@ -275,6 +312,7 @@ class UsageWidgetProvider : AppWidgetProvider() {
                 putStringArrayListExtra(WidgetItemService.EXTRA_EXPANDED, ArrayList(keys))
                 putExtra(WidgetItemService.EXTRA_STYLE, style)
                 putExtra(WidgetItemService.EXTRA_COMPACT, compact)
+                putExtra(WidgetItemService.EXTRA_DENSE, dense)
             }
             views.setRemoteAdapter(R.id.lv_accounts, serviceIntent)
         }

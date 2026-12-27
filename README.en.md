@@ -43,12 +43,13 @@ Current builds are signed with the repository's public debug keystore ([`ci/debu
 ## Features
 
 - **Group-based**: pick a group when adding a widget, tap the widget title to change it later. Group, appearance and expansion state are stored per instance.
-- **Multiple accounts**: every eligible account returned by the API is shown; more than 8 switches to two columns; accounts are never hidden just because quota data is missing.
+- **Multiple accounts**: every eligible account returned by the API is shown; more than 8 switches to two columns, and landscape / tablet layouts use 2-3 columns based on the widget's actual width; accounts are never hidden just because quota data is missing.
 - **Multiple platforms**: OpenAI / Codex 5h and 7d; Grok billing-period quota plus request / token limits; Claude 5h, 7d and 7d OI; Kimi, Zhipu and DeepSeek coding-plan windows and balances.
 - **No invented numbers**: missing values show `—`, stale snapshots are marked as stale, a real `0%` stays `0%`. Labels follow the actual `window_minutes` returned by the API instead of assuming 5 hours / 7 days.
-- **Refresh**: the top-right button refreshes only the group of that instance; concurrent requests for the same connection and group are coalesced; a failed refresh keeps the last successful snapshot.
+- **Refresh**: the top-right button refreshes only the group of that instance and spins the small circular arrow in front of it until the request finishes (30s safety timeout, never spins forever); concurrent requests for the same connection and group are coalesced; a failed refresh keeps the last successful snapshot.
 - **Appearance**: light, dark and follow-system color sets; progress bars change color at 70% / 90%.
 - **Display density**: standard / compact; compact tightens padding and font size so more accounts fit on one screen.
+- **Multiple size entries**: the widget picker offers two fixed sizes (standard 3x3, wide 4x2) because Xiaomi Pad cannot resize widgets; resizable launchers can still drag the borders, and content reflows into 1-3 columns based on width.
 - **Privacy**: the token lives only in the app's private SharedPreferences, `allowBackup=false`, and cleartext HTTP is blocked.
 
 ## Repository layout
@@ -178,6 +179,7 @@ Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.m
 - Account types without persisted quota snapshots (Gemini, Antigravity, API keys, Bedrock, ...) show no window quota yet — "no built-in window quota" or "no usage data" — and never a fake percentage. This is planned for a later stage.
 - Grok period quota and Claude multi-window display require the newer `quota` field from the server; older servers still work for basic OpenAI and Grok data through `h5` / `d7`.
 - UI behavior has been manually checked on a Xiaomi phone, but automated tests cover parsing and state logic only, not on-device UI.
+- Widget size is controlled by the launcher: on launchers that support resizing, the app re-lays out on `onAppWidgetOptionsChanged`; Xiaomi Pad does not allow resizing third-party widgets at all, so the widget picker offers fixed sizes instead: standard 3x3 and wide 4x2 (the pad picker only lists up to 3 rows tall).
 
 ## Contributing
 

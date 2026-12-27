@@ -13,7 +13,8 @@ class WidgetItemService : RemoteViewsService() {
         val expandedKeys = intent.getStringArrayListExtra(EXTRA_EXPANDED).orEmpty().toSet()
         val style = intent.getStringExtra(EXTRA_STYLE) ?: Prefs.STYLE_SYSTEM
         val compact = intent.getBooleanExtra(EXTRA_COMPACT, false)
-        return ItemFactory(applicationContext, accounts, expandedKeys, style, compact)
+        val dense = intent.getBooleanExtra(EXTRA_DENSE, false)
+        return ItemFactory(applicationContext, accounts, expandedKeys, style, compact, dense)
     }
 
     companion object {
@@ -21,6 +22,7 @@ class WidgetItemService : RemoteViewsService() {
         const val EXTRA_EXPANDED = "expanded_snapshot"
         const val EXTRA_STYLE = "widget_style"
         const val EXTRA_COMPACT = "widget_compact"
+        const val EXTRA_DENSE = "widget_dense"
     }
 }
 
@@ -29,14 +31,15 @@ private class ItemFactory(
     private val items: List<Account>,
     private val expandedKeys: Set<String>,
     private val style: String,
-    private val compact: Boolean
+    private val compact: Boolean,
+    private val dense: Boolean
 ) : RemoteViewsService.RemoteViewsFactory {
     override fun onCreate() {}
     override fun onDataSetChanged() {}
     override fun onDestroy() {}
     override fun getCount(): Int = items.size
     override fun getViewAt(position: Int): RemoteViews? = items.getOrNull(position)?.let {
-        WidgetRow.render(context, it, it.key in expandedKeys, style, dense = items.size > 8, compact = compact)
+        WidgetRow.render(context, it, it.key in expandedKeys, style, dense = dense, compact = compact)
     }
     override fun getLoadingView(): RemoteViews? = null
     override fun getViewTypeCount(): Int = 1
@@ -222,7 +225,12 @@ internal object WidgetRow {
     }
 
     private fun resetText(label: String, w: Window?): String {
-        val value = if (w?.stale == true) "已过重置时间，等待新快照" else w?.resetIn?.ifBlank { "—" } ?: "—"
+        // 不做秒级倒计时：只在重绘时按 reset_at 重新换算一次，缺失时回退到接口的 reset_in。
+        val value = if (w?.stale == true) {
+            "已过重置时间，等待新快照"
+        } else {
+            ResetText.left(w?.resetAt, w?.resetIn)
+        }
         return "预计${label}重置：$value"
     }
 
